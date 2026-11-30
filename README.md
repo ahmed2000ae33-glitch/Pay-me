@@ -4,35 +4,39 @@
 
 ## 1) Firebase (مرة واحدة)
 1. console.firebase.google.com ← Create project (من غير Analytics).
-2. Build ← **Firestore Database** ← Create database (Production mode، أي منطقة).
+2. Build ← **Firestore Database** ← Create database (Production mode).
 3. Build ← **Authentication** ← Sign-in method ← فعّل **Google**. فعّل التحقق بخطوتين على حساب Google بتاعك.
-4. Project settings ← Your apps ← Web: انسخ `apiKey` و`authDomain` و`projectId` والصقهم في أول `public/dashboard.js`.
+4. Project settings ← Your apps ← Web: الصق `apiKey` و`authDomain` و`projectId` في الملف `public/firebase-config.js` (ملف واحد، مبيتغيرش مع التحديثات).
 5. Project settings ← **Service accounts** ← Generate new private key (ملف JSON: سر، مايترفعش على GitHub).
 6. Authentication ← Settings ← Authorized domains: أضف `اسم-مشروعك.pages.dev`.
-7. بعد أول دخول للوحة، خد الـ UID من Authentication ← Users، وحطه في `firestore.rules` (مكان PUT_YOUR_UID_HERE)، وفي Firestore ← Rules اعمل Publish.
+7. بعد أول دخول للوحة، خد الـ UID من Authentication ← Users، وحطه في `firestore.rules` (مكان PUT_YOUR_UID_HERE) وفي Firestore ← Rules اعمل Publish.
 
-## 2) GitHub + Cloudflare Pages
-- ارفع المشروع على ريبو **Private**.
+## 2) GitHub + Cloudflare Pages (كل المتغيرات من لوحة Cloudflare)
+- ارفع المشروع على ريبو **Private**. **مفيش wrangler.toml** في المشروع عمداً، عشان كل المتغيرات تتعدل من لوحة Cloudflare.
 - Cloudflare ← Workers & Pages ← Create ← Pages ← Connect to Git:
   Build command: فاضي · Build output directory: `public` · Production branch: `main`
-- عدّل في `wrangler.toml` قسم `[vars]`: `WALLET_NUMBER` و`ALLOWED_EMAIL_DOMAINS` و`ALLOWED_SENDERS` و`FIREBASE_PROJECT_ID` و`OWNER_UID`.
-- Settings ← Variables and Secrets ← أضف كـ **Secret**:
-  - `WEBHOOK_SECRET` = نص عشوائي طويل (`openssl rand -hex 32`)
-  - `FIREBASE_SA` = محتوى ملف JSON بتاع الـ Service Account كامل
-- Redeploy بعد أي تغيير في المتغيرات.
+- Settings ← Variables and Secrets (بيئة Production):
 
-## 3) تسجيل موقع (لكل مشروع)
-من جهازك (Node 22+) داخل مجلد المشروع:
-```
-FIREBASE_SA="$(cat service-account.json)" FIREBASE_PROJECT_ID=xxx \
-node seed.mjs site1 "اسم الموقع" https://site1.pages.dev/api/pay-callback monthly 200 30
-```
-(المعرّف، الاسم، رابط الـ callback، اسم الباقة، السعر بالجنيه، الأيام). بيطبع `API_KEY` و`CALLBACK_SECRET`: احفظهم.
+| الاسم | النوع | القيمة |
+|---|---|---|
+| `FIREBASE_PROJECT_ID` | نص | معرّف مشروع Firebase |
+| `OWNER_UID` | نص | الـ UID بتاعك |
+| `WEBHOOK_SECRET` | **Secret** | نص عشوائي طويل (`openssl rand -hex 32`) |
+| `FIREBASE_SA` | **Secret** | محتوى ملف JSON بتاع الـ Service Account كامل |
+
+- Redeploy بعد أي تغيير في المتغيرات.
+- (اختياري، احتياطي فقط) `WALLET_NUMBER` و`ALLOWED_EMAIL_DOMAINS` و`ALLOWED_SENDERS`. المفروض تتدار من اللوحة بدلهم.
+
+## 3) الإعدادات من جوه لوحة التحكم (زي البوابات الحقيقية)
+افتح `/dashboard.html` وسجّل دخول بـ Google:
+- **طرق الدفع:** أضف كل محفظة/بنك: الاسم، رقم الاستلام (أو عنوان إنستا باي)، ودومين إيميل الشركة الرسمي. العميل بيشوف الأرقام دي في صفحة الدفع، والـ Hub بيقبل الإيميلات من الدومينات دي بس.
+- **المواقع:** سجّل كل مشروع (معرّف، رابط الـ callback، أول باقة وسعرها). اللوحة بتطبع `API_KEY` و`CALLBACK_SECRET` **مرة واحدة**: احفظهم.
+- باقات إضافية: `POST /api/admin/plan` أو أعد التسجيل بنفس الطريقة. (بديل سطر الأوامر: `seed.mjs`).
 
 ## 4) قراءة الإيميلات (بدون موبايل)
 Gmail مخصص لإشعارات الدفع فقط، وحط إيميله في حسابات المحافظ/البنك. ثم script.google.com ← الصق `apps-script/Code.gs`:
 - Script properties: `HUB_URL` = `https://اسم-مشروعك.pages.dev/api/webhook` و`WEBHOOK_SECRET` (نفس الـ Secret).
-- عدّل `DOMAINS` لدومينات الشركات (نفس `ALLOWED_EMAIL_DOMAINS`) ثم شغّل `setup()` مرة.
+- الدومينات بتتسحب تلقائياً من لوحة التحكم. شغّل `setup()` مرة.
 
 ## 5) ربط موقعك
 ```
@@ -54,7 +58,7 @@ export async function onRequestPost({ request, env }) {
 ```
 
 ## 6) اختبار بعد النشر
-- `/api/checkout?id=test` يرجّع `{"error":"not_found"}` = الـ Hub شغال والاتصال بـ Firestore سليم.
+- `/api/checkout?id=00000000-0000-4000-8000-000000000000` يرجّع `{"error":"not_found"}` = الـ Hub شغال والاتصال بـ Firestore سليم. لو رجع `server_error` فيه `code`: `firestore_not_configured` يعني `FIREBASE_SA` أو `FIREBASE_PROJECT_ID` ناقصين.
 - `/dashboard.html` ← دخول Google.
 - `npm test` على جهازك يشغّل كل الاختبارات (Node 22+).
 

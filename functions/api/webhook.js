@@ -2,6 +2,7 @@ import { json, safeEqual, parseSms } from '../../src/lib.js';
 import { activate } from '../../src/activate.js';
 import { dbGet, dbCreate, dbUpdate, dbDelete, logEvent } from '../../src/firebase.js';
 import { releaseLock } from '../../src/store.js';
+import { getConfig } from '../../src/config.js';
 
 // baseline = الرصيد "المفسَّر" بدفعات متحقق منها. قناة الموبايل (SMS+USSD) أو قناة الإيميل الموقّع (DKIM).
 export async function onRequestPost({ request, env, waitUntil = () => {} }) {
@@ -19,9 +20,9 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
     return json({ ok: false, reason });
   };
 
-  const list = v => (v || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  const emailOk = body.channel === 'email' && body.dkim === true && list(env.ALLOWED_EMAIL_DOMAINS).includes(String(body.from_domain ?? '').toLowerCase());
-  if (!emailOk && !list(env.ALLOWED_SENDERS).includes(sender.toLowerCase())) return reject('sender_not_allowed');
+  const cfg = await getConfig(env);
+  const emailOk = body.channel === 'email' && body.dkim === true && cfg.domains.includes(String(body.from_domain ?? '').toLowerCase());
+  if (!emailOk && !cfg.senders.includes(sender.toLowerCase())) return reject('sender_not_allowed');
 
   const p = parseSms(message);
   if (!p) return reject('parse_failed');

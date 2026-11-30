@@ -5,15 +5,27 @@
 @media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#f2f2f2;--mut:#aaa;--card:#232323;--ok:#4cc38a;--bad:#ff8a80;--warn:#f0b429}}
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:760px;margin-inline:auto}
 .card{background:var(--card);border-radius:12px;padding:14px;margin-top:12px}.mut{color:var(--mut);font-size:13px}
-input,select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg)}
+input,select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);margin:3px 0;max-width:100%}
 button{cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--mut)}
-.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}h2{font-size:17px;margin:0 0 6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}h2{font-size:17px;margin:0 0 6px}pre{white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left}
 </style></head><body>
 <h1 style="font-size:20px">لوحة التحكم</h1>
 <div id="login" class="card"><button id="go">دخول بحساب Google</button><div id="err" class="bad mut"></div></div>
 <div id="app" hidden>
 <div class="card"><h2>المشاريع</h2><div id="projects" class="mut">...</div></div>
 <div class="card"><h2>الطلبات (لحظي)</h2><div id="orders" class="mut">...</div></div>
+<div class="card"><h2>طرق الدفع (محافظ وبنوك)</h2><div id="providers" class="mut">...</div>
+<div class="mut" style="margin-top:8px">إضافة/تعديل (نفس المعرّف يعدّل):</div>
+<input id="pid" placeholder="معرّف: vodafone"> <input id="pname" placeholder="الاسم: فودافون كاش"><br>
+<input id="pwal" placeholder="رقم الاستلام أو عنوان إنستا باي"><br>
+<input id="pdom" placeholder="دومينات إيميل الشركة: vodafone.com.eg" style="width:95%"><br>
+<input id="psnd" placeholder="أسماء مرسلي SMS (اختياري)"> <button id="padd">حفظ</button><div id="pres" class="mut"></div></div>
+<div class="card"><h2>المواقع (المشاريع المربوطة)</h2><div id="sites" class="mut">...</div>
+<div class="mut" style="margin-top:8px">تسجيل موقع جديد:</div>
+<input id="sid" placeholder="معرّف: site1"> <input id="sname" placeholder="الاسم"><br>
+<input id="scb" placeholder="https://موقعك/api/pay-callback" style="width:95%"><br>
+<input id="spl" placeholder="الباقة: monthly" size="10"> <input id="spr" placeholder="السعر بالجنيه" size="10"> <input id="sdy" placeholder="الأيام" size="6"> <button id="sadd">تسجيل</button>
+<div id="sres" class="mut"></div></div>
 <div class="card"><h2>رسالة لمشروع</h2><select id="msite"></select> <input id="mtext" placeholder="الرسالة" maxlength="500" style="width:55%"> <button id="msend">إرسال</button><div id="mres" class="mut"></div></div>
 <div class="card"><h2>الأحداث والرفض</h2><div id="events" class="mut">...</div></div>
 <button id="out" style="margin-top:12px">خروج</button>

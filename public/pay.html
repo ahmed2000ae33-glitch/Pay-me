@@ -6,13 +6,13 @@
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;justify-content:center;padding:20px}
 main{width:100%;max-width:420px}.card{background:var(--card);border-radius:12px;padding:20px;margin-top:16px}
 .amt{font-size:34px;font-weight:500;direction:ltr;text-align:center}.mut{color:var(--mut);font-size:14px}
-button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);cursor:pointer}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.num{direction:ltr;font-size:20px}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.num{direction:ltr;font-size:18px}
 #st{margin-top:16px;text-align:center}.ok{color:var(--ok)}.bad{color:var(--bad)}
 </style></head><body><main>
 <h2>إتمام الدفع</h2>
-<div class="card"><div class="mut">حوّل المبلغ بالظبط (بالقروش)</div><div class="amt" id="amt">--</div>
-<div class="row"><span class="num" id="wal">--</span><button id="cp" type="button">نسخ الرقم</button></div>
+<div class="card"><div class="mut">حوّل المبلغ بالظبط (بالقروش) على أي وسيلة من دول</div><div class="amt" id="amt">--</div>
+<div id="methods"></div>
 <div class="mut" style="margin-top:12px">الوقت المتبقي: <span id="t">--:--</span></div></div>
 <div id="st" class="mut">بنستنى وصول الفلوس...</div>
 <p class="mut">أي مبلغ مختلف مش هيتفعّل تلقائياً. الصفحة بتتحدث لوحدها.</p>

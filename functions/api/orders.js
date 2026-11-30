@@ -1,6 +1,7 @@
 import { json, authSite, sha256 } from '../../src/lib.js';
 import { dbGet, dbCreate, dbDelete, dbQuery, logEvent } from '../../src/firebase.js';
 import { expireOrder } from '../../src/store.js';
+import { getConfig } from '../../src/config.js';
 
 export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   const site = await authSite(request, env);
@@ -16,7 +17,8 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
     try { const r = new URL(return_url), c = new URL(site.callback_url); ok = r.protocol === 'https:' && r.origin === c.origin; } catch (e) {}
     if (!ok) return json({ error: 'bad_return_url' }, 400);
   }
-  const view = o => json({ order_id: o.id, amount: (o.amount_cents / 100).toFixed(2), wallet: env.WALLET_NUMBER, expires_at: o.expires_at, checkout_url: `${origin}/pay.html?id=${o.id}` });
+  const cfg = await getConfig(env);
+  const view = o => json({ order_id: o.id, amount: (o.amount_cents / 100).toFixed(2), wallet: cfg.wallet, methods: cfg.methods, expires_at: o.expires_at, checkout_url: `${origin}/pay.html?id=${o.id}` });
 
   const idemId = idem ? site.id + '__' + await sha256(idem) : null;
   if (idemId) {

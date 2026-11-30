@@ -40,3 +40,32 @@ P('11 message owner', JSON.stringify(await (await message({ request: req(await m
 const g = () => messages({ request: new Request('http://x/m', { headers: { 'x-api-key': 'KEY' } }), env }).then(r => r.json());
 P('12 site reads msgs', JSON.stringify((await g()).messages.map(m => m.text)) + ' again:' + (await g()).messages.length);
 P('13 other site key', (await messages({ request: new Request('http://x/m', { headers: { 'x-api-key': 'WRONG' } }), env })).status);
+
+// ===== إعدادات من جوه المشروع: طرق الدفع والمواقع =====
+const { onRequestPost: provider } = await import('./functions/api/admin/provider.js');
+const { onRequestPost: siteAdmin } = await import('./functions/api/admin/site.js');
+const { onRequestPost: orders } = await import('./functions/api/orders.js');
+const { onRequestPost: webhook } = await import('./functions/api/webhook.js');
+const { onRequestGet: domainsApi } = await import('./functions/api/domains.js');
+const { onRequestGet: checkout } = await import('./functions/api/checkout.js');
+env.WEBHOOK_SECRET = 'sec';
+const A = async (fn, b, tok) => fn({ request: req(tok ?? await mkTok(), b), env, waitUntil: () => {} }).then(async r => ({ s: r.status, j: await r.json() }));
+P('14 provider unauth', (await A(provider, { id: 'vf' }, 'bad')).s);
+P('15 provider bad domain', (await A(provider, { id: 'vf', email_domains: 'not a domain' })).j.error);
+P('16 provider saved', JSON.stringify((await A(provider, { id: 'vf', name: 'فودافون كاش', wallet_number: '01012345678', email_domains: 'Vodafone.com.eg, other.com' })).j));
+P('17 domains api', JSON.stringify(await (await domainsApi({ request: new Request('http://x/d', { headers: { 'x-webhook-secret': 'sec' } }), env })).json()));
+P('18 domains api bad secret', (await domainsApi({ request: new Request('http://x/d', { headers: { 'x-webhook-secret': 'no' } }), env })).status);
+const ns = (await A(siteAdmin, { id: 'shop', name: 'متجر', callback_url: 'https://shop.example/cb', plan: 'monthly', price_egp: 150, days: 30 })).j;
+P('19 site created', ns.ok + ' key:' + (ns.api_key?.length) + ' dup:' + (await A(siteAdmin, { id: 'shop', name: 'x', callback_url: 'https://shop.example/cb', plan: 'monthly', price_egp: 150, days: 30 })).j.error);
+P('20 http callback rejected', (await A(siteAdmin, { id: 'bad1', callback_url: 'http://x.com/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
+P('21 site unauth', (await A(siteAdmin, { id: 'zz' }, 'bad')).s);
+const oreq = () => orders({ request: new Request('http://x/o', { method: 'POST', headers: { 'x-api-key': ns.api_key, 'content-type': 'application/json' }, body: JSON.stringify({ customer_ref: 'c1', plan: 'monthly' }) }), env, waitUntil: () => {} }).then(r => r.json());
+const ord = await oreq();
+P('22 new key creates order', ord.amount + ' wallet:' + ord.wallet + ' methods:' + ord.methods.length);
+const co = await (await checkout({ request: new Request('http://x/c?id=' + ord.order_id), env })).json();
+P('23 checkout shows methods', JSON.stringify(co.methods));
+const wh = (d, dk = true) => webhook({ request: new Request('http://x/w', { method: 'POST', headers: { 'x-webhook-secret': 'sec' }, body: JSON.stringify({ channel: 'email', dkim: dk, from_domain: d, sender: d, message: `تم استلام مبلغ ${ord.amount} جنيه رقم العملية: PROV0001` }) }), env, waitUntil: () => {} }).then(r => r.json());
+P('24 unknown domain', (await wh('evil.com')).reason);
+P('25 domain from dashboard ok', JSON.stringify(await wh('vodafone.com.eg')));
+P('26 plan add + remove provider', (await A(siteAdmin, { action: 'plan', site_id: 'shop', plan: 'yearly', price_egp: 1500, days: 365 })).j.ok + ' ' + (await A(provider, { id: 'vf', remove: true })).j.ok);
+P('27 after removal', (await wh('vodafone.com.eg')).reason);
