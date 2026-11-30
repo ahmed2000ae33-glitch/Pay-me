@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS sites(id TEXT PRIMARY KEY, name TEXT, api_key_hash TEXT NOT NULL, callback_url TEXT, callback_secret TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plans(site_id TEXT, plan TEXT, price_cents INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY(site_id, plan));
+CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, site_id TEXT NOT NULL, customer_ref TEXT NOT NULL, plan TEXT NOT NULL, amount_cents INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER, expires_at INTEGER, paid_at INTEGER, txn_id TEXT, return_url TEXT, idem_key TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idem ON orders(site_id, idem_key) WHERE idem_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_pending ON orders(status, amount_cents);
+CREATE TABLE IF NOT EXISTS payments(txn_id TEXT PRIMARY KEY, amount_cents INTEGER, sender TEXT, raw TEXT, received_at INTEGER, order_id TEXT);
+CREATE TABLE IF NOT EXISTS unmatched(id INTEGER PRIMARY KEY AUTOINCREMENT, raw TEXT, reason TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS subscriptions(site_id TEXT, customer_ref TEXT, plan TEXT, ends_at INTEGER, PRIMARY KEY(site_id, customer_ref));
+CREATE TABLE IF NOT EXISTS wallet_state(id INTEGER PRIMARY KEY CHECK(id=1), baseline_cents INTEGER NOT NULL, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, site_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER, read_at INTEGER);

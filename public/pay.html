@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الدفع</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--card:#f4f4f2;--ok:#1a7f4b;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#f2f2f2;--mut:#aaa;--card:#232323;--ok:#4cc38a;--bad:#ff8a80}}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;justify-content:center;padding:20px}
+main{width:100%;max-width:420px}.card{background:var(--card);border-radius:12px;padding:20px;margin-top:16px}
+.amt{font-size:34px;font-weight:500;direction:ltr;text-align:center}.mut{color:var(--mut);font-size:14px}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.num{direction:ltr;font-size:20px}
+#st{margin-top:16px;text-align:center}.ok{color:var(--ok)}.bad{color:var(--bad)}
+</style></head><body><main>
+<h2>إتمام الدفع</h2>
+<div class="card"><div class="mut">حوّل المبلغ بالظبط (بالقروش)</div><div class="amt" id="amt">--</div>
+<div class="row"><span class="num" id="wal">--</span><button id="cp" type="button">نسخ الرقم</button></div>
+<div class="mut" style="margin-top:12px">الوقت المتبقي: <span id="t">--:--</span></div></div>
+<div id="st" class="mut">بنستنى وصول الفلوس...</div>
+<p class="mut">أي مبلغ مختلف مش هيتفعّل تلقائياً. الصفحة بتتحدث لوحدها.</p>
+</main>
+<script src="/pay.js"></script></body></html>
