@@ -1,3 +1,4 @@
+import { dbQuery } from './firebase.js';
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 export async function sha256(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
@@ -16,7 +17,8 @@ export const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s,
 export async function authSite(request, env) {
   const key = request.headers.get('x-api-key') || '';
   if (!key) return null;
-  return await env.DB.prepare('SELECT * FROM sites WHERE api_key_hash=?').bind(await sha256(key)).first();
+  const r = await dbQuery(env, 'sites', [{ field: 'api_key_hash', value: await sha256(key) }], 1);
+  return r[0] || null;
 }
 
 const toLatin = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',');

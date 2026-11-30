@@ -1,5 +1,6 @@
-import { json, authSite } from '../../src/lib.js';
-import { mirrorOrder, logEvent } from '../../src/firebase.js';
+import { json, authSite, sha256 } from '../../src/lib.js';
+import { dbGet, dbCreate, dbDelete, dbQuery, logEvent } from '../../src/firebase.js';
+import { expireOrder } from '../../src/store.js';
 
 export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   const site = await authSite(request, env);
@@ -9,7 +10,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   const origin = new URL(request.url).origin;
   if (!customer_ref || !plan || String(customer_ref).length > 100) return json({ error: 'bad_request' }, 400);
 
-  // رابط العودة لازم يكون https ونفس دومين موقعك المسجّل (callback_url) عشان مفيش Open Redirect
+  // رابط العودة: https ونفس دومين موقعك المسجّل (callback_url) عشان مفيش Open Redirect
   if (return_url) {
     let ok = false;
     try { const r = new URL(return_url), c = new URL(site.callback_url); ok = r.protocol === 'https:' && r.origin === c.origin; } catch (e) {}
@@ -17,33 +18,43 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   }
   const view = o => json({ order_id: o.id, amount: (o.amount_cents / 100).toFixed(2), wallet: env.WALLET_NUMBER, expires_at: o.expires_at, checkout_url: `${origin}/pay.html?id=${o.id}` });
 
-  if (idem) {
-    const ex = await env.DB.prepare('SELECT * FROM orders WHERE site_id=? AND idem_key=?').bind(site.id, idem).first();
-    if (ex) return view(ex);
+  const idemId = idem ? site.id + '__' + await sha256(idem) : null;
+  if (idemId) {
+    const ex = await dbGet(env, 'idem/' + idemId);
+    const o = ex && await dbGet(env, 'orders/' + ex.order_id);
+    if (o) return view(o);
   }
-  const p = await env.DB.prepare('SELECT * FROM plans WHERE site_id=? AND plan=?').bind(site.id, plan).first();
+  const p = await dbGet(env, 'plans/' + site.id + '__' + plan);
   if (!p) return json({ error: 'unknown_plan' }, 400);
 
   const now = Date.now();
-  await env.DB.prepare("UPDATE orders SET status='expired' WHERE status='pending' AND expires_at<?").bind(now).run();
+  let active = 0;
+  for (const o of await dbQuery(env, 'orders', [{ field: 'site_id', value: site.id }, { field: 'status', value: 'pending' }], 100)) {
+    if (o.expires_at < now) { await expireOrder(env, o); continue; }
+    active++;
+    if (o.customer_ref === customer_ref && o.plan === plan) return view(o); // نفس العميل والباقة: نرجّع نفس الطلب
+  }
+  if (active >= 80) return json({ error: 'too_many_pending' }, 429);
 
-  // نفس العميل والباقة وعنده طلب معلّق: نرجّع نفسه (يمنع استنزاف المبالغ المميزة)
-  const dup = await env.DB.prepare("SELECT * FROM orders WHERE site_id=? AND customer_ref=? AND plan=? AND status='pending' AND expires_at>=?").bind(site.id, customer_ref, plan, now).first();
-  if (dup) return view(dup);
-  const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE site_id=? AND status='pending'").bind(site.id).first();
-  if (cnt.n >= 80) return json({ error: 'too_many_pending' }, 429);
+  // مبلغ مميز: قفل ذري لكل مبلغ (بيمنع طلبين بنفس المبلغ حتى لو اتعملوا في نفس اللحظة)
+  const id = crypto.randomUUID(), expires_at = now + 30 * 60 * 1000;
+  const offs = Array.from({ length: 99 }, (_, i) => i + 1);
+  for (let i = offs.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [offs[i], offs[j]] = [offs[j], offs[i]]; }
+  let amount_cents = null;
+  for (const c of offs.slice(0, 25)) {
+    const amt = p.price_cents + c;
+    let lock = await dbCreate(env, 'amount_locks', String(amt), { order_id: id, expires_at });
+    if (!lock) {
+      const old = await dbGet(env, 'amount_locks/' + amt);
+      if (old && old.expires_at < now) { await dbDelete(env, 'amount_locks/' + amt); lock = await dbCreate(env, 'amount_locks', String(amt), { order_id: id, expires_at }); }
+    }
+    if (lock) { amount_cents = amt; break; }
+  }
+  if (amount_cents === null) return json({ error: 'busy_try_later' }, 503);
 
-  const used = new Set((await env.DB.prepare("SELECT amount_cents FROM orders WHERE status='pending'").all()).results.map(r => r.amount_cents));
-  const free = [];
-  for (let c = 1; c <= 99; c++) if (!used.has(p.price_cents + c)) free.push(c);
-  if (!free.length) return json({ error: 'busy_try_later' }, 503);
-  const amount_cents = p.price_cents + free[crypto.getRandomValues(new Uint32Array(1))[0] % free.length];
-
-  const id = crypto.randomUUID();
-  const expires_at = now + 30 * 60 * 1000;
-  await env.DB.prepare('INSERT INTO orders(id,site_id,customer_ref,plan,amount_cents,created_at,expires_at,return_url,idem_key) VALUES(?,?,?,?,?,?,?,?,?)')
-    .bind(id, site.id, customer_ref, plan, amount_cents, now, expires_at, return_url || null, idem).run();
-  const row = { id, site_id: site.id, customer_ref, plan, amount_cents, status: 'pending', created_at: now, expires_at };
-  waitUntil(Promise.all([mirrorOrder(env, row), logEvent(env, 'order_created', { site_id: site.id, order_id: id, amount_cents })]));
-  return view(row);
+  const order = { site_id: site.id, customer_ref, plan, amount_cents, status: 'pending', created_at: now, expires_at, return_url: return_url || '', txn_id: '', activated: false };
+  await dbCreate(env, 'orders', id, order);
+  if (idemId) await dbCreate(env, 'idem', idemId, { order_id: id });
+  waitUntil(logEvent(env, 'order_created', { site_id: site.id, order_id: id, amount_cents }));
+  return view({ id, ...order });
 }

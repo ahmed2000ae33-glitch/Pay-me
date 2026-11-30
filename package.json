@@ -1,1 +1,1 @@
-{"name":"pay-hub","type":"module","private":true}
+{"name":"pay-hub","type":"module","private":true,"scripts":{"test":"node test-parse.mjs && node test-flow.mjs && node test-admin.mjs"}}

@@ -1,88 +1,87 @@
-# pay-hub — بوابة اشتراكات مجانية (Cloudflare Pages + D1)
+# pay-hub — بوابة اشتراكات خاصة (Cloudflare Pages + Firebase Firestore) — مجاني
 
-## التركيب (كله مجاني)
-1. `npm i -g wrangler && wrangler login`
-2. `wrangler d1 create paydb` ← انسخ الـ database_id في `wrangler.toml`
-3. عدّل في `wrangler.toml`: `WALLET_NUMBER` و `ALLOWED_SENDERS` (اسم المرسل اللي بيظهر على موبايلك لرسائل المحفظة)
-4. `wrangler d1 execute paydb --remote --file=schema.sql`
-5. ولّد مفتاح للموقع: `openssl rand -hex 24` ، واحسب hash: `echo -n "المفتاح" | sha256sum`
-   حطه مكان API_KEY_HASH في `seed.sql` (وغيّر CALLBACK_SECRET والرابط) ثم:
-   `wrangler d1 execute paydb --remote --file=seed.sql`
-6. `wrangler pages deploy public --project-name pay-hub`
-7. `wrangler pages secret put WEBHOOK_SECRET --project-name pay-hub` (قيمة عشوائية طويلة)
+قاعدة البيانات الوحيدة: **Firebase Firestore**. مفيش D1 ولا سيرفر ولا موبايل.
 
-## موبايل الاستقبال
-تطبيق SMS Forwarder أو MacroDroid: عند وصول رسالة من مرسل المحفظة، ابعت POST إلى
-`https://pay-hub.pages.dev/api/webhook` بالهيدر `x-webhook-secret: <السر>` وجسم JSON:
-`{"sender":"<المرسل>","message":"<نص الرسالة>"}`
+## 1) Firebase (مرة واحدة)
+1. console.firebase.google.com ← Create project (من غير Analytics).
+2. Build ← **Firestore Database** ← Create database (Production mode، أي منطقة).
+3. Build ← **Authentication** ← Sign-in method ← فعّل **Google**. فعّل التحقق بخطوتين على حساب Google بتاعك.
+4. Project settings ← Your apps ← Web: انسخ `apiKey` و`authDomain` و`projectId` والصقهم في أول `public/dashboard.js`.
+5. Project settings ← **Service accounts** ← Generate new private key (ملف JSON: سر، مايترفعش على GitHub).
+6. Authentication ← Settings ← Authorized domains: أضف `اسم-مشروعك.pages.dev`.
+7. بعد أول دخول للوحة، خد الـ UID من Authentication ← Users، وحطه في `firestore.rules` (مكان PUT_YOUR_UID_HERE)، وفي Firestore ← Rules اعمل Publish.
 
-## اختبار يدوي
+## 2) GitHub + Cloudflare Pages
+- ارفع المشروع على ريبو **Private**.
+- Cloudflare ← Workers & Pages ← Create ← Pages ← Connect to Git:
+  Build command: فاضي · Build output directory: `public` · Production branch: `main`
+- عدّل في `wrangler.toml` قسم `[vars]`: `WALLET_NUMBER` و`ALLOWED_EMAIL_DOMAINS` و`ALLOWED_SENDERS` و`FIREBASE_PROJECT_ID` و`OWNER_UID`.
+- Settings ← Variables and Secrets ← أضف كـ **Secret**:
+  - `WEBHOOK_SECRET` = نص عشوائي طويل (`openssl rand -hex 32`)
+  - `FIREBASE_SA` = محتوى ملف JSON بتاع الـ Service Account كامل
+- Redeploy بعد أي تغيير في المتغيرات.
+
+## 3) تسجيل موقع (لكل مشروع)
+من جهازك (Node 22+) داخل مجلد المشروع:
 ```
-curl -X POST https://pay-hub.pages.dev/api/orders -H "x-api-key: KEY" -H "content-type: application/json" -d '{"customer_ref":"user42","plan":"monthly"}'
-curl -X POST https://pay-hub.pages.dev/api/webhook -H "x-webhook-secret: SECRET" -H "content-type: application/json" -d '{"sender":"VF-Cash","message":"تم استلام مبلغ 200.37 جنيه رقم العملية: AB12CD34EF"}'
+FIREBASE_SA="$(cat service-account.json)" FIREBASE_PROJECT_ID=xxx \
+node seed.mjs site1 "اسم الموقع" https://site1.pages.dev/api/pay-callback monthly 200 30
 ```
+(المعرّف، الاسم، رابط الـ callback، اسم الباقة، السعر بالجنيه، الأيام). بيطبع `API_KEY` و`CALLBACK_SECRET`: احفظهم.
 
-## استقبال التفعيل في موقعك (مثال Pages Function)
+## 4) قراءة الإيميلات (بدون موبايل)
+Gmail مخصص لإشعارات الدفع فقط، وحط إيميله في حسابات المحافظ/البنك. ثم script.google.com ← الصق `apps-script/Code.gs`:
+- Script properties: `HUB_URL` = `https://اسم-مشروعك.pages.dev/api/webhook` و`WEBHOOK_SECRET` (نفس الـ Secret).
+- عدّل `DOMAINS` لدومينات الشركات (نفس `ALLOWED_EMAIL_DOMAINS`) ثم شغّل `setup()` مرة.
+
+## 5) ربط موقعك
+```
+POST /api/orders          هيدر x-api-key  جسم {"customer_ref":"user42","plan":"monthly","return_url":"https://site1.pages.dev/thanks"}
+                          يرجّع checkout_url: حوّل العميل عليه. (اختياري: هيدر Idempotency-Key)
+GET  /api/status?id=...   هيدر x-api-key
+GET  /api/messages        هيدر x-api-key (رسائل اللوحة لمشروعك)
+```
+استقبال التفعيل في موقعك (`/api/pay-callback`):
 ```js
-// functions/api/pay-callback.js
 export async function onRequestPost({ request, env }) {
   const body = await request.text();
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.CALLBACK_SECRET), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
   const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))].map(b=>b.toString(16).padStart(2,'0')).join('');
   if (sig !== request.headers.get('x-signature')) return new Response('bad', {status:401});
-  const e = JSON.parse(body); // e.customer_ref, e.ends_at -> فعّل الاشتراك عندك
+  const e = JSON.parse(body); // e.customer_ref و e.ends_at: فعّل الاشتراك عندك
   return new Response('ok');
 }
 ```
 
-## التحقق من الرصيد (الأمان الحقيقي)
-- الموبايل يبعت الرصيد الفعلي من كود USSD بتاع المحفظة (قناة الشبكة، مينفعش تتزوّر برسالة).
-- ماكرو على Tasker/MacroDroid: **عند وصول رسالة من المرسل** ← نفّذ USSD الرصيد ← ابعت POST لـ `/api/webhook`
-  بجسم `{"sender":"..","message":"..","balance":<الرصيد من USSD>}`.
-- ماكرو تاني كل 5 دقايق يبعت `{"balance":<الرصيد>}` لـ `/api/balance` (يهيّئ ويحدّث بعد أي سحب).
-- لو مفيش USSD: الـ Hub يقبل رصيد الرسالة نفسها بشرط يطابق (الرصيد المعروف + المبلغ) بالمللي. أضعف، لكنه شغال.
-- `REQUIRE_BALANCE="0"` في wrangler.toml يلغي التحقق (غير مفضّل).
-- بعد أي سحب/تحويل منك: ابعت `/api/balance` بـ `{"balance":X,"reset":true}`.
+## 6) اختبار بعد النشر
+- `/api/checkout?id=test` يرجّع `{"error":"not_found"}` = الـ Hub شغال والاتصال بـ Firestore سليم.
+- `/dashboard.html` ← دخول Google.
+- `npm test` على جهازك يشغّل كل الاختبارات (Node 22+).
 
-## السرعة
-الزمن الكلي تقريباً 5-15 ثانية (وصول الرسالة + USSD + الـ Hub). في صفحة الدفع اعمل polling على `/api/status` كل ثانيتين.
+## (اختياري) موبايل USSD لتحقق الرصيد
+`/api/balance` بجسم `{"balance":X}` يهيّئ baseline، و`/api/webhook` يقبل `balance` من USSD. من غير موبايل، الإيميل الموقّع (DKIM) هو الأساس والتأكيد اليدوي للباقي.
 
-## لوحة التحكم (Firebase Spark المجاني)
-1. console.firebase.google.com ← Create project (من غير Analytics) ← Build > Firestore Database (Production mode).
-2. Authentication > Sign-in method: فعّل **Google** بس. فعّل التحقق بخطوتين على حساب Google بتاعك (ده بيحمي اللوحة). سجّل دخول مرة من اللوحة وخد الـ UID من تبويب Users.
-3. انسخ الـ UID بتاعك من تبويب Users، وحطه في `firestore.rules` (مكان PUT_YOUR_UID_HERE) وفي `OWNER_UID` في wrangler.toml، ثم Publish للقواعد من تبويب Rules.
-4. Project settings > Service accounts > Generate new private key. محتوى الملف:
-   `wrangler pages secret put FIREBASE_SA --project-name pay-hub` (الصق الـ JSON كله).
-   وحط `FIREBASE_PROJECT_ID` في wrangler.toml.
-5. Project settings > Your apps > Web: انسخ الـ config والصقه في أول `public/dashboard.html`.
-6. Authentication > Settings > Authorized domains: أضف `pay-hub.pages.dev`.
-7. أعد النشر: `wrangler pages deploy public --project-name pay-hub` ثم افتح `/dashboard.html`.
+## حدود الاستخدام المجاني
+Firestore Spark: 50 ألف قراءة و20 ألف كتابة يومياً. كل طلب جديد بيستهلك عشرات القراءات، فالمشروع مناسب لحد حوالي 500 طلب يومياً.
 
-## رسائل المشاريع
-اللوحة ترسل رسالة لمشروع، والمشروع يسحبها بمفتاحه: `GET /api/messages` (هيدر `x-api-key`) ويعرضها جوه موقعه.
+## الأمان (قبل التشغيل الفعلي)
+- [ ] أسرار عشوائية طويلة، وتتغير لو اتسربت.
+- [ ] تحقق بخطوتين على حساب Google للوحة وعلى Gmail المخصص.
+- [ ] Gmail المخصص للإشعارات بس، بدون Forward من إيميلك الشخصي.
+- [ ] Cloudflare ← Security ← WAF ← Rate limiting: قاعدة مجانية على `/api/*`.
+- [ ] راجع `unmatched` واللوحة يومياً أول أسبوعين.
 
-## الأمان (قبل ما تشغّل فعلياً)
-- [ ] `WEBHOOK_SECRET` و API keys: عشوائية 32+ حرف (`openssl rand -hex 32`). غيّرها لو اتسربت.
-- [ ] تحقق بخطوتين على حساب Google للوحة، وعلى Gmail المخصص للإشعارات.
-- [ ] Gmail المخصص: استخدمه للإشعارات بس، ومتعملوش Forward من إيميلك الشخصي.
-- [ ] Cloudflare > Security > WAF > Rate limiting: قاعدة مجانية على `/api/*` (مثلاً 60 طلب/دقيقة للـ IP).
-- [ ] `ALLOWED_SENDERS` و `ALLOWED_EMAIL_DOMAINS`: دومينات الشركات الفعلية بس.
-- [ ] D1 بيحتفظ بنسخ Time Travel تلقائياً (30 يوم) للاسترجاع.
-- [ ] راجع قائمة `unmatched` واللوحة يومياً أول أسبوعين.
-
-## اللي النظام بيمنعه
 | التهديد | الحماية |
 |---|---|
-| رسالة/إيميل مزوّر | مرسل مسموح + DKIM/DMARC أو رصيد متحقق |
-| نص حر جوه إشعار حقيقي (ملاحظة تحويل) | أي إشعار فيه أكتر من مبلغ بيروح للمراجعة |
-| إعادة نفس الإشعار | رقم عملية فريد |
-| دفع بمبلغ غلط/زيادة | مطابقة بالمليم، غير كده مراجعة |
-| دخول للوحة | Google + 2FA + التحقق من التوقيع و UID في الـ Worker + قواعد Firestore |
-| XSS/Clickjacking | CSP صارم، عرض نصوص عادية، `X-Frame-Options` |
-| Open Redirect | رابط العودة https ونفس دومين موقعك |
-| استنزاف الطلبات | طلب معلّق واحد لكل عميل/باقة وحد 80 معلّق لكل موقع |
+| إيميل/رسالة مزوّرة | مرسل مسموح + DKIM/DMARC، أو رصيد متحقق |
+| نص حر جوه إشعار حقيقي | أي إشعار فيه أكتر من مبلغ بيروح للمراجعة |
+| إعادة نفس الإشعار أو إشعارين متزامنين | رقم العملية = إنشاء ذري (اختبرت 3 طلبات متزامنة: تفعيل واحد) |
+| دفع بمبلغ غلط | مطابقة بالمليم عبر قفل مبلغ ذري، غير كده مراجعة |
+| انقطاع في نص التفعيل | إعادة الإشعار بتكمل التفعيل |
+| دخول للوحة | Google + 2FA + تحقق من التوقيع و UID في الـ Worker + قواعد Firestore |
+| XSS/Clickjacking/Open Redirect | CSP صارم، عرض نصوص عادية، رابط عودة https من دومين موقعك |
 
 ## حدود لازم تعرفها
-- أمان الإيميل مبني على إنه من دومين الشركة نفسه وبتوقيع صحيح. لازم أضبط القارئ على صيغة إيميلاتهم الحقيقية، فابعتلي نموذج.
-- أي حاجة مش متأكد منها النظام بيرفضها ويحوّلها لمراجعتك. ده مقصود، والتكلفة بعض الدفعات الحقيقية هتحتاج تأكيد يدوي.
-- ماقدرتش أجرّب الربط الفعلي مع Gmail وFirebase وCloudflare من هنا.
+- أمان الإيميل مبني على الدومين الرسمي وتوقيعه. لازم ضبط القارئ على صيغة إيميلاتهم الحقيقية.
+- أي حاجة غير مؤكدة بتترفض وتروح لمراجعتك (مقصود).
+- الاختبارات على محاكي Firestore، والربط الفعلي مع Firebase وGmail وCloudflare لسه محتاج تجربتك.
