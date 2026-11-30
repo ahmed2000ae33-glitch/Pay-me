@@ -3,8 +3,8 @@ compatibility_date = "2024-11-01"
 pages_build_output_dir = "public"
 
 [vars]
-WALLET_NUMBER = "01XXXXXXXXX"
+WALLET_NUMBER = "01095436875"
 ALLOWED_SENDERS = "VF-Cash,InstaPay"
 ALLOWED_EMAIL_DOMAINS = "example-wallet.com,example-bank.com"
-FIREBASE_PROJECT_ID = "your-firebase-project-id"
+FIREBASE_PROJECT_ID = "pay-me-33434"
 OWNER_UID = "your-firebase-user-uid"
