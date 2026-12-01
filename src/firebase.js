@@ -30,7 +30,8 @@ export function fromFields(f) {
 }
 
 const base = env => {
-  if (!env.FIREBASE_SA || !env.FIREBASE_PROJECT_ID) throw new Error('firestore_not_configured');
+  if (!env.FIREBASE_SA) throw new Error('firestore_not_configured_missing_FIREBASE_SA');
+  if (!env.FIREBASE_PROJECT_ID) throw new Error('firestore_not_configured_missing_FIREBASE_PROJECT_ID');
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
 };
 const seg = p => p.split('/').map(encodeURIComponent).join('/');
@@ -79,6 +80,17 @@ export async function dbQuery(env, col, filters, limit = 100) {
   const { status, j } = await call(env, 'POST', `${base(env)}:runQuery`, { structuredQuery: { from: [{ collectionId: col }], where, limit } });
   if (status !== 200) throw new Error('fs_query_' + status);
   return (j || []).filter(x => x.document).map(x => doc(x.document));
+}
+
+// توكن مخصص لدخول اللوحة على Firestore (بعد ما كلمة السر تتأكد). صلاحيته ساعة، وقواعد Firestore بتقبل uid = owner بس.
+export async function customToken(env) {
+  const sa = JSON.parse(env.FIREBASE_SA);
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claim = b64u(enc.encode(JSON.stringify({ iss: sa.client_email, sub: sa.client_email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid: 'owner' })));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  return head + '.' + claim + '.' + b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(head + '.' + claim)));
 }
 
 // سجل الأحداث للوحة: best-effort ومايوقفش الدفع

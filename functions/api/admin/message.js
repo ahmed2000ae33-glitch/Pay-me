@@ -1,5 +1,5 @@
 import { json } from '../../../src/lib.js';
-import { adminAuth } from '../../../src/adminauth.js';
+import { adminAuth } from '../../../src/session.js';
 import { dbGet, dbCreate } from '../../../src/firebase.js';
 
 export async function onRequestPost({ request, env }) {

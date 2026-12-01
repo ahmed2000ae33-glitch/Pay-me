@@ -1,15 +1,29 @@
 import { firebaseConfig } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, signInWithCustomToken, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, query, orderBy, limit, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id); let unsubs = [];
 const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const money = c => (c / 100).toFixed(2), tm = ms => new Date(ms).toLocaleString('ar-EG');
-const api = async (path, body) => { const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify(body) }); return r.json().catch(() => ({ error: 'bad_response' })); };
+const H = { 'content-type': 'application/json', 'x-pay-hub': '1' };
+const api = async (path, body) => { const r = await fetch(path, { method: 'POST', headers: H, body: JSON.stringify(body) }); return r.json().catch(() => ({ error: 'bad_response' })); };
+const errs = { bad_credentials: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 15 دقيقة', bad_setup_key: 'مفتاح التأسيس غلط', weak_password: 'كلمة السر لازم 10 حروف على الأقل', already_setup: 'كلمة السر اتعملت قبل كده' };
+const showErr = r => { $('err').textContent = errs[r.error] || 'فشل. جرّب تاني'; };
 
-$('go').onclick = async () => { $('err').textContent = ''; try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { $('err').textContent = 'فشل الدخول'; } };
-$('out').onclick = () => signOut(auth);
+async function enter(token) {
+  if (!token) { const r = await fetch('/api/auth/token', { headers: { 'x-pay-hub': '1' } }); if (!r.ok) return false; token = (await r.json()).token; }
+  await signInWithCustomToken(auth, token); return true;
+}
+$('go').onclick = async () => { $('err').textContent = ''; const r = await api('/api/auth/login', { password: $('lp').value }); if (r.ok) { $('lp').value = ''; await enter(r.token); } else showErr(r); };
+$('dosetup').onclick = async () => {
+  $('err').textContent = '';
+  if ($('sp1').value !== $('sp2').value) { $('err').textContent = 'كلمتين السر مش متطابقين'; return; }
+  const r = await api('/api/auth/setup', { password: $('sp1').value, setup_key: $('skey').value });
+  if (r.ok) { $('sp1').value = $('sp2').value = $('skey').value = ''; await enter(r.token); } else showErr(r);
+};
+$('out').onclick = async () => { await api('/api/auth/logout', {}); await signOut(auth); location.reload(); };
+$('cpw').onclick = async () => { const r = await api('/api/auth/password', { old_password: $('op').value, new_password: $('np').value }); $('cres').textContent = r.ok ? 'اتغيرت' : (errs[r.error] || 'فشل'); if (r.ok) { $('op').value = $('np').value = ''; } };
 $('msend').onclick = async () => { const r = await api('/api/admin/message', { site_id: $('msite').value, text: $('mtext').value }); $('mres').textContent = r.ok ? 'اتبعتت' : 'فشل'; if (r.ok) $('mtext').value = ''; };
 $('padd').onclick = async () => { const r = await api('/api/admin/provider', { id: $('pid').value.trim(), name: $('pname').value, wallet_number: $('pwal').value, email_domains: $('pdom').value, senders: $('psnd').value }); $('pres').textContent = r.ok ? 'اتحفظ' : 'خطأ: ' + (r.error || ''); };
 $('sadd').onclick = async () => {
@@ -19,9 +33,15 @@ $('sadd').onclick = async () => {
   box.append(el('div', 'احفظ القيم دي دلوقتي (مش هتظهر تاني):', 'warn'), el('pre', 'API_KEY = ' + r.api_key + '\nCALLBACK_SECRET = ' + r.callback_secret));
 };
 
+(async () => {
+  const st = await fetch('/api/auth/status').then(r => r.json()).catch(() => ({}));
+  if (!st.loggedIn) { await signOut(auth).catch(() => {}); $('login').hidden = false; $('setupBox').hidden = !!st.initialized; $('loginBox').hidden = !st.initialized; }
+  else if (!await enter()) { $('login').hidden = false; $('loginBox').hidden = false; }
+})();
+
 onAuthStateChanged(auth, u => {
   unsubs.forEach(f => f()); unsubs = [];
-  $('login').hidden = !!u; $('app').hidden = !u; if (!u) return;
+  $('app').hidden = !u; if (u) $('login').hidden = true; if (!u) return;
 
   unsubs.push(onSnapshot(query(collection(db, 'orders'), orderBy('created_at', 'desc'), limit(60)), snap => {
     const box = $('orders'), pj = $('projects'); box.replaceChildren(); pj.replaceChildren();

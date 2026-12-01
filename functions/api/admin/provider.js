@@ -1,5 +1,5 @@
 import { json } from '../../../src/lib.js';
-import { adminAuth } from '../../../src/adminauth.js';
+import { adminAuth } from '../../../src/session.js';
 import { dbSet, dbDelete } from '../../../src/firebase.js';
 import { list } from '../../../src/config.js';
 

@@ -10,7 +10,13 @@ button{cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:cente
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}h2{font-size:17px;margin:0 0 6px}pre{white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left}
 </style></head><body>
 <h1 style="font-size:20px">لوحة التحكم</h1>
-<div id="login" class="card"><button id="go">دخول بحساب Google</button><div id="err" class="bad mut"></div></div>
+<div id="login" class="card" hidden>
+<div id="setupBox" hidden><h2>أول تشغيل: اعمل كلمة سر</h2>
+<div class="mut">كلمة السر 10 حروف على الأقل (الأفضل جملة طويلة). مفتاح التأسيس هو قيمة <b>WEBHOOK_SECRET</b> اللي حطيتها في Cloudflare.</div>
+<input id="sp1" type="password" placeholder="كلمة السر الجديدة" autocomplete="new-password"> <input id="sp2" type="password" placeholder="أعد كتابتها" autocomplete="new-password"><br>
+<input id="skey" type="password" placeholder="مفتاح التأسيس (WEBHOOK_SECRET)" style="width:90%"><br><button id="dosetup">إنشاء ودخول</button></div>
+<div id="loginBox" hidden><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"> <button id="go">دخول</button></div>
+<div id="err" class="bad mut"></div></div>
 <div id="app" hidden>
 <div class="card"><h2>المشاريع</h2><div id="projects" class="mut">...</div></div>
 <div class="card"><h2>الطلبات (لحظي)</h2><div id="orders" class="mut">...</div></div>
@@ -27,6 +33,7 @@ button{cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:cente
 <input id="spl" placeholder="الباقة: monthly" size="10"> <input id="spr" placeholder="السعر بالجنيه" size="10"> <input id="sdy" placeholder="الأيام" size="6"> <button id="sadd">تسجيل</button>
 <div id="sres" class="mut"></div></div>
 <div class="card"><h2>رسالة لمشروع</h2><select id="msite"></select> <input id="mtext" placeholder="الرسالة" maxlength="500" style="width:55%"> <button id="msend">إرسال</button><div id="mres" class="mut"></div></div>
+<div class="card"><h2>تغيير كلمة السر</h2><input id="op" type="password" placeholder="الحالية" autocomplete="current-password"> <input id="np" type="password" placeholder="الجديدة (10+ حروف)" autocomplete="new-password"> <button id="cpw">تغيير</button><div id="cres" class="mut"></div></div>
 <div class="card"><h2>الأحداث والرفض</h2><div id="events" class="mut">...</div></div>
 <button id="out" style="margin-top:12px">خروج</button>
 </div>

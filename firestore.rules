@@ -1,9 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // قراءة لحسابك أنت بس. مفيش كتابة من أي متصفح (الكتابة من الـ Hub بحساب الخدمة).
+    // قراءة للوحة بس (توكن الدخول بالكلمة السر بيعطي uid = owner). مفيش كتابة من أي متصفح.
     match /{document=**} {
-      allow read: if request.auth != null && request.auth.uid == 'PUT_YOUR_UID_HERE';
+      allow read: if request.auth != null && request.auth.uid == 'owner';
       allow write: if false;
     }
   }

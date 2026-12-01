@@ -1,6 +1,6 @@
 import { json } from '../../../src/lib.js';
 import { sha256 } from '../../../src/lib.js';
-import { adminAuth } from '../../../src/adminauth.js';
+import { adminAuth } from '../../../src/session.js';
 import { dbGet, dbSet, dbDelete } from '../../../src/firebase.js';
 
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
