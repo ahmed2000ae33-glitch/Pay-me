@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   }
 
   // بوابة منع التكرار: رقم العملية بيتسجل مرة واحدة بس (إنشاء ذري)، وبعد التحقق
-  if (!await dbCreate(env, 'payments', p.txn_id, { amount_cents: p.amount_cents, sender: sender.slice(0, 60), received_at: now, order_id: '' })) {
+  if (!await dbCreate(env, 'payments', p.txn_id, { amount_cents: p.amount_cents, sender: sender.slice(0, 60), received_at: now, order_id: '', payer: p.payer || '', provider: '', site_id: '' })) {
     const pay = await dbGet(env, 'payments/' + p.txn_id);
     const o = pay?.order_id ? await dbGet(env, 'orders/' + pay.order_id) : null;
     if (o && o.status === 'paid' && !o.activated) await activate({ env, waitUntil, order: o, now, txn_id: p.txn_id }); // إكمال تفعيل انقطع في النص
@@ -58,9 +58,15 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   const order = lock && lock.expires_at >= now ? await dbGet(env, 'orders/' + lock.order_id) : null;
   if (!order || order.status !== 'pending' || order.expires_at < now) return reject('paid_but_no_matching_order'); // الفلوس وصلت: راجعها يدوي
 
-  if (!await dbUpdate(env, 'orders/' + order.id, { status: 'paid', paid_at: now, txn_id: p.txn_id }, order._t)) return reject('paid_but_order_closed');
-  await dbUpdate(env, 'payments/' + p.txn_id, { order_id: order.id }, null);
+  // الطريقة اللي جت منها الفلوس لازم تكون من محافظ نفس المشروع صاحب الطلب (لو في محافظ متسجلة)
+  const chan = emailOk ? String(body.from_domain ?? '').toLowerCase() : sender.toLowerCase();
+  const mine = cfg.providers.filter(x => x.site_id === order.site_id && (emailOk ? x.domains.includes(chan) : x.senders.includes(chan)));
+  if (cfg.providers.length && !mine.length) return reject('channel_not_for_project');
+  const provider = mine[0]?.name || '', payer = p.payer || '';
+
+  if (!await dbUpdate(env, 'orders/' + order.id, { status: 'paid', paid_at: now, txn_id: p.txn_id, payer, provider }, order._t)) return reject('paid_but_order_closed');
+  await dbUpdate(env, 'payments/' + p.txn_id, { order_id: order.id, payer, provider, site_id: order.site_id }, null);
   await releaseLock(env, order);
-  await activate({ env, waitUntil, order: { ...order, status: 'paid', paid_at: now }, now, txn_id: p.txn_id });
+  await activate({ env, waitUntil, order: { ...order, status: 'paid', paid_at: now, txn_id: p.txn_id, payer, provider }, now, txn_id: p.txn_id });
   return json({ ok: true, order_id: order.id });
 }

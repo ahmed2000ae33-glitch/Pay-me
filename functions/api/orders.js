@@ -17,7 +17,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
     try { const r = new URL(return_url), c = new URL(site.callback_url); ok = r.protocol === 'https:' && r.origin === c.origin; } catch (e) {}
     if (!ok) return json({ error: 'bad_return_url' }, 400);
   }
-  const cfg = await getConfig(env);
+  const cfg = await getConfig(env, site.id);
   const view = o => json({ order_id: o.id, amount: (o.amount_cents / 100).toFixed(2), wallet: cfg.wallet, methods: cfg.methods, expires_at: o.expires_at, checkout_url: `${origin}/pay.html?id=${o.id}` });
 
   const idemId = idem ? site.id + '__' + await sha256(idem) : null;
@@ -29,6 +29,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
   const p = await dbGet(env, 'plans/' + site.id + '__' + plan);
   if (!p) return json({ error: 'unknown_plan' }, 400);
 
+  if (!cfg.methods.length) return json({ error: 'no_wallet_for_project' }, 409);
   const now = Date.now();
   let active = 0;
   for (const o of await dbQuery(env, 'orders', [{ field: 'site_id', value: site.id }, { field: 'status', value: 'pending' }], 100)) {

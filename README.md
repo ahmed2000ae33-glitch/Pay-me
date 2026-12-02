@@ -30,9 +30,12 @@
 - مفتاح التأسيس = قيمة `WEBHOOK_SECRET` اللي حطيتها في Cloudflare (ده بيمنع أي حد غيرك يسبقك).
 بعدها الدخول بكلمة السر بس. الجلسة 7 أيام، و5 محاولات غلط من نفس الجهاز بتقفل 15 دقيقة. تغيير كلمة السر من اللوحة نفسها.
 
-ومن جوه اللوحة (زي البوابات الحقيقية):
-- **طرق الدفع:** كل محفظة/بنك: الاسم، رقم الاستلام، ودومين إيميل الشركة. العميل بيشوفها في صفحة الدفع، والـ Hub بيقبل الإيميلات من الدومينات دي بس.
-- **المواقع:** سجّل كل مشروع (معرّف، رابط الـ callback، أول باقة وسعرها). اللوحة بتطبع `API_KEY` و`CALLBACK_SECRET` **مرة واحدة**: احفظهم.
+### طريقة الشغل: المشروع هو الأساس
+1. **مشروع جديد:** اضغط "+ مشروع جديد"، اكتب الاسم (مثلاً "متجر الملابس")، معرّف إنجليزي، رابط استقبال التأكيد في موقعك، وأول باقة. اللوحة بتطبع `API_KEY` و`CALLBACK_SECRET` **مرة واحدة**: احفظهم (وتقدر تولّد جداد بزر "مفتاح API جديد").
+2. **محافظ المشروع:** جوه المشروع أضف كل محفظة/حساب: الاسم، الرقم (أو عنوان إنستا باي)، ودومين إيميل الشركة الرسمي. العميل بيشوف محافظ **المشروع ده بس** في صفحة الدفع. ومفيش طلبات دفع للمشروع من غير محفظة.
+3. **الباقات:** أضف باقات المشروع (الاسم، السعر، الأيام).
+4. **المتابعة:** لكل مشروع بتشوف إجمالي اللي دخل والشهر وعدد الدفعات، وكل طلب مطابَق مع دفعته: **المبلغ، ومن دفع (رقم أو اسم من الإشعار)، وعن طريق أنهي محفظة**، وهل الموقع اتبلّغ (وزر "إعادة إرسال" لو الموقع كان واقع).
+5. **الرفض والمراجعة:** فلوس وصلت ومالهاش طلب، أو جت من محفظة مش تابعة للمشروع، بتظهر في قسم المراجعة. و"تأكيد يدوي" للدفع اللي مبيبعتش إيميل.
 
 ## 4) قراءة الإيميلات (بدون موبايل)
 Gmail مخصص لإشعارات الدفع فقط، وحط إيميله في حسابات المحافظ/البنك. ثم script.google.com ← الصق `apps-script/Code.gs`:
@@ -41,20 +44,27 @@ Gmail مخصص لإشعارات الدفع فقط، وحط إيميله في ح�
 
 ## 5) ربط موقعك
 ```
-POST /api/orders          هيدر x-api-key  جسم {"customer_ref":"user42","plan":"monthly","return_url":"https://site1.pages.dev/thanks"}
+POST /api/orders          هيدر x-api-key  جسم {"customer_ref":"user42","plan":"monthly","return_url":"https://موقعك/thanks"}
                           يرجّع checkout_url: حوّل العميل عليه. (اختياري: هيدر Idempotency-Key)
-GET  /api/status?id=...   هيدر x-api-key
+GET  /api/status?id=...   هيدر x-api-key (حالة الطلب والاشتراك: لو إشعار التأكيد ضاع)
 GET  /api/messages        هيدر x-api-key (رسائل اللوحة لمشروعك)
 ```
-استقبال التفعيل في موقعك (`/api/pay-callback`):
+لما الفلوس تتأكد، الـ Hub بيبعت POST على رابط الـ callback بتاع المشروع (موقّع HMAC في هيدر `x-signature`) بالشكل ده:
+```json
+{"event":"payment.confirmed","order_id":"...","customer_ref":"user42","plan":"monthly","amount":"200.37","currency":"EGP",
+ "payer":"01099887766","provider":"فودافون كاش","txn_id":"...","paid_at":1764500000000,"ends_at":1767100000000,"ts":1764500001000}
+```
+استقبله في موقعك (`/api/pay-callback`)، **وخلّيه آمن للتكرار** (نفس `order_id` ممكن يجي مرتين):
 ```js
 export async function onRequestPost({ request, env }) {
   const body = await request.text();
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.CALLBACK_SECRET), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
   const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))].map(b=>b.toString(16).padStart(2,'0')).join('');
   if (sig !== request.headers.get('x-signature')) return new Response('bad', {status:401});
-  const e = JSON.parse(body); // e.customer_ref و e.ends_at: فعّل الاشتراك عندك
-  return new Response('ok');
+  const e = JSON.parse(body);
+  // 1) طابق: e.order_id و e.customer_ref و e.amount مع الاشتراك/الطلب عندك
+  // 2) فعّل الاشتراك لحد e.ends_at (لو متفعّل قبل كده لنفس order_id تجاهله)
+  return new Response('ok'); // أي رد غير 2xx = الـ Hub يعتبره فشل ويظهر لك زر إعادة الإرسال
 }
 ```
 

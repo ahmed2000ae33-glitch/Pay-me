@@ -1,7 +1,7 @@
 // محاكي Firestore REST (الجزء اللي بنستخدمه) لاختبار المنطق من غير إنترنت: get/create/patch(mask+precondition)/delete/runQuery
 import { toFields, fromFields } from './src/firebase.js';
 export function installFakeFs(extra) {
-  const docs = new Map(); let clock = Date.now(); const real = globalThis.fetch; const log = [];
+  const callbacks = []; const docs = new Map(); let clock = Date.now(); const real = globalThis.fetch; const log = [];
   const tick = () => new Date(++clock).toISOString();
   const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s });
   const view = (k, d) => ({ name: 'projects/p/databases/(default)/documents/' + k, fields: toFields(d.data), updateTime: d.t });
@@ -9,7 +9,7 @@ export function installFakeFs(extra) {
     u = String(u);
     if (extra) { const r = await extra(u, o); if (r) return r; }
     if (u.includes('oauth2.googleapis.com')) return R({ access_token: 'T', expires_in: 3600 });
-    if (!u.includes('firestore.googleapis.com')) return real(u, o);
+    if (!u.includes('firestore.googleapis.com')) { callbacks.push({ u, h: o.headers, b: o.body }); return new Response('ok'); }
     const url = new URL(u); const tail = url.pathname.split('/documents')[1] || '';
     const method = o.method || 'GET'; const body = o.body ? JSON.parse(o.body) : null;
     if (tail.startsWith(':runQuery')) {
@@ -43,5 +43,5 @@ export function installFakeFs(extra) {
     }
     return R({}, 500);
   };
-  return { docs, log, seed: (p, o) => docs.set(p, { data: o, t: tick() }), get: p => docs.get(p)?.data, restore: () => { globalThis.fetch = real; } };
+  return { docs, log, callbacks, seed: (p, o) => docs.set(p, { data: o, t: tick() }), get: p => docs.get(p)?.data, restore: () => { globalThis.fetch = real; } };
 }

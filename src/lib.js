@@ -35,7 +35,10 @@ export function parseSms(raw) {
   if (amts.size > 1) return null; // أكتر من مبلغ = غموض/احتمال تلاعب بنص حر، يروح للمراجعة
   if (!a || !id) return null;
   const b = t.match(/(?:رصيدك(?: الحالي)?|الرصيد(?: الحالي)?|balance)\D{0,20}((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)/i);
+  const pm = t.match(/(?:من|from)\s*[:\-]?\s*(\+?\d[\d ]{7,16}\d)/i)
+    || t.match(/(?:من|from)\s*[:\-]?\s*([^\d\n.,:;]{2,30}?)(?=\s+(?:رقم|بتاريخ|مبلغ|عبر|on|ref|via|transaction|trx|id|رصيد|balance)|[.,\n]|$)/i);
   return {
+    payer: pm ? pm[1].replace(/\s+/g, ' ').trim().slice(0, 40) : null,
     amount_cents: Math.round(parseFloat(a[1].replace(/,/g, '')) * 100),
     txn_id: id[1],
     balance_cents: b ? Math.round(parseFloat(b[1].replace(/,/g, '')) * 100) : null,

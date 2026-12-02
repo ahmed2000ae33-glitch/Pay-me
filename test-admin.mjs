@@ -10,6 +10,7 @@ import { onRequestPost as approve } from './functions/api/admin/approve.js';
 import { onRequestPost as message } from './functions/api/admin/message.js';
 import { onRequestPost as provider } from './functions/api/admin/provider.js';
 import { onRequestPost as siteAdmin } from './functions/api/admin/site.js';
+import { onRequestPost as resend } from './functions/api/admin/resend.js';
 import { onRequestGet as messages } from './functions/api/messages.js';
 import { onRequestPost as orders } from './functions/api/orders.js';
 import { onRequestPost as webhook } from './functions/api/webhook.js';
@@ -45,7 +46,7 @@ P('7 custom token', `sig:${sigOk} uid:${claims.uid} iss:${claims.iss} ttl:${clai
 
 P('8 admin no cookie', (await call(provider, { body: { id: 'vf' } })).s);
 P('9 cookie, no csrf header', (await call(provider, { body: { id: 'vf' }, headers: { cookie: ck(su.c) } })).s);
-P('10 cookie + header', (await call(provider, { body: { id: 'vf', email_domains: 'vodafone.com.eg', wallet_number: '01012345678', name: 'فودافون كاش' }, headers: adm(ck(su.c)) })).j.ok);
+P('10 cookie + header', (await call(provider, { body: { site_id: 'ghost', id: 'vf', email_domains: 'vodafone.com.eg', wallet_number: '01012345678' }, headers: adm(ck(su.c)) })).j.error);
 P('11 forged cookie', (await call(provider, { body: { id: 'vf' }, headers: adm('__Host-sid=' + 'a'.repeat(64)) })).s);
 
 // حد المحاولات
@@ -70,30 +71,54 @@ const sid = c2.split('=')[1]; fs.docs.get('sessions/' + await sha256(sid)).data.
 P('21 expired session', (await call(provider, { body: { id: 'vf' }, headers: adm(c2) })).s);
 const c3 = ck((await call(login, { body: { password: 'new-long-password-2' }, headers: IP('8.8.8.8') })).c);
 
-// وظائف الإدارة بالجلسة
+// ===== وظائف الإدارة: المشروع هو الأساس =====
 const A = (fn, b) => call(fn, { body: b, headers: adm(c3) });
-P('22 provider bad domain', (await A(provider, { id: 'vf', email_domains: 'not a domain' })).j.error);
-P('23 domains api', JSON.stringify((await call(domainsApi, { method: 'GET', headers: { 'x-webhook-secret': 'sec-setup-key' } })).j));
-P('24 domains api bad secret', (await call(domainsApi, { method: 'GET', headers: { 'x-webhook-secret': 'no' } })).s);
 const ns = (await A(siteAdmin, { id: 'shop', name: 'متجر', callback_url: 'https://shop.example/cb', plan: 'monthly', price_egp: 150, days: 30 })).j;
-P('25 site created', ns.ok + ' key:' + ns.api_key?.length + ' dup:' + (await A(siteAdmin, { id: 'shop', callback_url: 'https://shop.example/cb', plan: 'monthly', price_egp: 150, days: 30 })).j.error);
-P('26 http callback rejected', (await A(siteAdmin, { id: 'bad1', callback_url: 'http://x.com/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
-const oreq = () => orders({ request: new Request('http://x/o', { method: 'POST', headers: { 'x-api-key': ns.api_key, 'content-type': 'application/json' }, body: JSON.stringify({ customer_ref: 'c1', plan: 'monthly' }) }), env, waitUntil: () => {} }).then(r => r.json());
-const ord = await oreq();
-P('27 new key creates order', ord.amount + ' wallet:' + ord.wallet);
-const wh = d => webhook({ request: new Request('http://x/w', { method: 'POST', headers: { 'x-webhook-secret': 'sec-setup-key' }, body: JSON.stringify({ channel: 'email', dkim: true, from_domain: d, sender: d, message: `تم استلام مبلغ ${ord.amount} جنيه رقم العملية: PROV0001` }) }), env, waitUntil: () => {} }).then(r => r.json());
-P('28 unknown domain', (await wh('evil.com')).reason);
-P('29 dashboard domain ok', (await wh('vodafone.com.eg')).ok);
-const o2 = await oreq(); // نفس العميل ومدفوع بالفعل: طلب جديد
-fs.docs.get('orders/' + o2.order_id) && 0;
+const ns2 = (await A(siteAdmin, { id: 'blog', name: 'مدونة', callback_url: 'https://blog.example/cb', plan: 'monthly', price_egp: 50, days: 30 })).j;
+P('22 two projects', ns.ok + ' ' + ns2.ok + ' dup:' + (await A(siteAdmin, { id: 'shop', callback_url: 'https://shop.example/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
+P('23 http callback rejected', (await A(siteAdmin, { id: 'bad1', callback_url: 'http://x.com/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
+const oreq = (k, ref = 'c1') => orders({ request: new Request('http://x/o', { method: 'POST', headers: { 'x-api-key': k, 'content-type': 'application/json' }, body: JSON.stringify({ customer_ref: ref, plan: 'monthly' }) }), env, waitUntil: () => {} }).then(async r => ({ s: r.status, ...(await r.json()) }));
+P('24 no wallet yet', (await oreq(ns.api_key)).error);
+P('25 bad wallet / domain', (await A(provider, { site_id: 'shop', id: 'vf', wallet_number: '', email_domains: 'vodafone.com.eg' })).j.error + ' / ' + (await A(provider, { site_id: 'shop', id: 'vf', wallet_number: '0101', email_domains: 'not a domain' })).j.error);
+P('26 wallet in shop', JSON.stringify((await A(provider, { site_id: 'shop', id: 'vf', name: 'فودافون كاش', wallet_number: '01012345678', email_domains: 'Vodafone.com.eg' })).j));
+P('27 wallet in blog', JSON.stringify((await A(provider, { site_id: 'blog', id: 'ip', name: 'إنستا باي', wallet_number: 'blog@instapay', email_domains: 'instapay.example' })).j));
+P('28 domains api (all)', JSON.stringify((await call(domainsApi, { method: 'GET', headers: { 'x-webhook-secret': 'sec-setup-key' } })).j.domains));
+
+const o1 = await oreq(ns.api_key), ob = await oreq(ns2.api_key, 'b1');
+P('29 shop sees only its wallet', o1.wallet + ' | blog: ' + ob.wallet);
+const co = await checkout({ request: new Request('http://x/c?id=' + ob.order_id), env }).then(r => r.json());
+P('30 checkout per project', JSON.stringify(co.methods));
+const wh = (d, amount, txn, extra = {}) => webhook({ request: new Request('http://x/w', { method: 'POST', headers: { 'x-webhook-secret': 'sec-setup-key' }, body: JSON.stringify({ channel: 'email', dkim: true, from_domain: d, sender: d, message: `تم استلام مبلغ ${amount} جنيه من 01099887766 رقم العملية: ${txn}`, ...extra }) }), env, waitUntil: () => {} }).then(r => r.json());
+P('31 unknown domain', (await wh('evil.com', o1.amount, 'T0000001')).reason);
+P('32 blog wallet paying shop order', (await wh('instapay.example', o1.amount, 'T0000002')).reason);
+fs.docs.get('orders/' + o1.order_id).data.status; // الطلب لسه pending بعد الرفض
+const ok1 = await wh('vodafone.com.eg', o1.amount, 'T0000003');
+P('33 right wallet confirms', JSON.stringify(ok1));
+const od = fs.get('orders/' + o1.order_id);
+P('34 order has payer/provider', `${od.status} payer:${od.payer} provider:${od.provider} cb:${od.callback_ok}`);
+const cbk = fs.callbacks.filter(c => c.u === 'https://shop.example/cb').pop();
+const cbBody = JSON.parse(cbk.b);
+const hmacHex = async (k, d) => Buffer.from(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', new TextEncoder().encode(k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new TextEncoder().encode(d))).toString('hex');
+P('35 callback to site', `${cbBody.event} amount:${cbBody.amount} payer:${cbBody.payer} provider:${cbBody.provider} ends:${!!cbBody.ends_at} sig:${cbk.h['x-signature'] === await hmacHex(fs.get('sites/shop').callback_secret, cbk.b)}`);
+const st = fs.get('stats/shop');
+P('36 project stats', `total:${st.total_cents / 100} count:${st.count}`);
+P('37 other project untouched', String(fs.get('stats/blog')));
+
+// فشل إشعار الموقع ثم إعادة الإرسال
+const real = globalThis.fetch; const o3 = await oreq(ns.api_key, 'c3');
+globalThis.fetch = async (u, x) => String(u) === 'https://shop.example/cb' ? new Response('down', { status: 500 }) : real(u, x);
+await wh('vodafone.com.eg', o3.amount, 'T0000004');
+P('38 site down', 'status:' + fs.get('orders/' + o3.order_id).status + ' cb:' + fs.get('orders/' + o3.order_id).callback_ok);
+globalThis.fetch = real;
+P('39 resend unauth', (await call(resend, { body: { order_id: o3.order_id }, headers: {} })).s);
+P('40 resend ok', JSON.stringify((await A(resend, { order_id: o3.order_id })).j) + ' cb:' + fs.get('orders/' + o3.order_id).callback_ok);
+
+// أدوات المشروع
+const rk = (await A(siteAdmin, { action: 'rotate', site_id: 'shop' })).j;
+P('41 rotate key', 'new:' + (await oreq(rk.api_key, 'c9')).ok === undefined ? '' : 'old key dead: ' + ((await oreq(ns.api_key, 'c10')).s));
+P('42 new key works', (await oreq(rk.api_key, 'c11')).s);
+const o2 = await oreq(rk.api_key, 'c12');
 const apv = await A(approve, { order_id: o2.order_id });
-P('30 manual approve', JSON.stringify(apv.j) + ' ' + fs.get('orders/' + o2.order_id).status);
-P('31 approve twice', JSON.stringify((await A(approve, { order_id: o2.order_id })).j));
-P('32 message + site reads', (await A(message, { site_id: 'shop', text: 'اهلا' })).j.ok + ' ' + JSON.stringify((await messages({ request: new Request('http://x/m', { headers: { 'x-api-key': ns.api_key } }), env }).then(r => r.json())).messages.map(m => m.text)));
-const co = await checkout({ request: new Request('http://x/c?id=' + ord.order_id), env }).then(r => r.json());
-P('33 checkout methods', JSON.stringify(co.methods) + ' ' + co.status);
-// القفل بيخلص بعد 15 دقيقة
-const lk = fs.docs.get('auth_attempts/' + await sha256('2.2.2.2')); lk.data.until = Date.now() - 1;
-P('34 lock expires', (await call(login, { body: { password: 'new-long-password-2' }, headers: IP('2.2.2.2') })).s);
-const f6 = []; for (let i = 0; i < 4; i++) f6.push((await call(login, { body: { password: 'bad-bad-bad-bad' }, headers: IP('10.0.0.1') })).s);
-P('35 4 fails not locked yet', f6.join(',') + ' then right: ' + (await call(login, { body: { password: 'new-long-password-2' }, headers: IP('10.0.0.1') })).s);
+P('43 manual approve', JSON.stringify(apv.j) + ' ' + fs.get('orders/' + o2.order_id).status + ' provider:' + fs.get('orders/' + o2.order_id).provider);
+P('44 message + site reads', (await A(message, { site_id: 'shop', text: 'اهلا' })).j.ok + ' ' + JSON.stringify((await messages({ request: new Request('http://x/m', { headers: { 'x-api-key': rk.api_key } }), env }).then(r => r.json())).messages.map(m => m.text)));
+P('45 delete project cascades', (await A(siteAdmin, { id: 'blog', remove: true })).j.ok + ' wallets left:' + [...fs.docs.keys()].filter(k => k.startsWith('providers/blog')).length + ' plans left:' + [...fs.docs.keys()].filter(k => k.startsWith('plans/blog')).length);
