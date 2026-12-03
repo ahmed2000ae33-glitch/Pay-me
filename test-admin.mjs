@@ -11,6 +11,8 @@ import { onRequestPost as message } from './functions/api/admin/message.js';
 import { onRequestPost as provider } from './functions/api/admin/provider.js';
 import { onRequestPost as siteAdmin } from './functions/api/admin/site.js';
 import { onRequestPost as resend } from './functions/api/admin/resend.js';
+import { onRequestPost as usage } from './functions/api/usage.js';
+import { onRequestGet as status2 } from './functions/api/status.js';
 import { onRequestGet as messages } from './functions/api/messages.js';
 import { onRequestPost as orders } from './functions/api/orders.js';
 import { onRequestPost as webhook } from './functions/api/webhook.js';
@@ -77,6 +79,7 @@ const ns = (await A(siteAdmin, { id: 'shop', name: 'متجر', callback_url: 'ht
 const ns2 = (await A(siteAdmin, { id: 'blog', name: 'مدونة', callback_url: 'https://blog.example/cb', plan: 'monthly', price_egp: 50, days: 30 })).j;
 P('22 two projects', ns.ok + ' ' + ns2.ok + ' dup:' + (await A(siteAdmin, { id: 'shop', callback_url: 'https://shop.example/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
 P('23 http callback rejected', (await A(siteAdmin, { id: 'bad1', callback_url: 'http://x.com/cb', plan: 'm', price_egp: 1, days: 1 })).j.error);
+P('23b plan errors', [(await A(siteAdmin, { id: 'bad2', callback_url: 'https://x.com/cb', plan: 'مبتدئ', price_egp: 100, days: 30 })).j.error, (await A(siteAdmin, { id: 'bad2', callback_url: 'https://x.com/cb', plan: 'm', price_egp: 0, days: 30 })).j.error, (await A(siteAdmin, { id: 'bad2', callback_url: 'https://x.com/cb', plan: 'm', price_egp: 5, days: 0, requests: 0 })).j.error].join(' | '));
 const oreq = (k, ref = 'c1') => orders({ request: new Request('http://x/o', { method: 'POST', headers: { 'x-api-key': k, 'content-type': 'application/json' }, body: JSON.stringify({ customer_ref: ref, plan: 'monthly' }) }), env, waitUntil: () => {} }).then(async r => ({ s: r.status, ...(await r.json()) }));
 P('24 no wallet yet', (await oreq(ns.api_key)).error);
 P('25 bad wallet / domain', (await A(provider, { site_id: 'shop', id: 'vf', wallet_number: '', email_domains: 'vodafone.com.eg' })).j.error + ' / ' + (await A(provider, { site_id: 'shop', id: 'vf', wallet_number: '0101', email_domains: 'not a domain' })).j.error);
@@ -122,3 +125,41 @@ const apv = await A(approve, { order_id: o2.order_id });
 P('43 manual approve', JSON.stringify(apv.j) + ' ' + fs.get('orders/' + o2.order_id).status + ' provider:' + fs.get('orders/' + o2.order_id).provider);
 P('44 message + site reads', (await A(message, { site_id: 'shop', text: 'اهلا' })).j.ok + ' ' + JSON.stringify((await messages({ request: new Request('http://x/m', { headers: { 'x-api-key': rk.api_key } }), env }).then(r => r.json())).messages.map(m => m.text)));
 P('45 delete project cascades', (await A(siteAdmin, { id: 'blog', remove: true })).j.ok + ' wallets left:' + [...fs.docs.keys()].filter(k => k.startsWith('providers/blog')).length + ' plans left:' + [...fs.docs.keys()].filter(k => k.startsWith('plans/blog')).length);
+
+// ===== باقات بأيام وبعدد طلبات =====
+const nq = (await A(siteAdmin, { id: 'api', name: 'واجهة', callback_url: 'https://api.example/cb', plan: 'pack500', label: 'باقة 500 طلب', price_egp: 100, requests: 500 })).j;
+P('46 quota-only project', nq.ok + ' label saved:' + fs.get('plans/api__pack500').label + ' days:' + fs.get('plans/api__pack500').days + ' reqs:' + fs.get('plans/api__pack500').requests);
+P('47 add mixed + days plans', (await A(siteAdmin, { action: 'plan', site_id: 'api', plan: 'mixed', label: 'شهري 100 طلب', price_egp: 60, days: 30, requests: 100 })).j.ok + ' ' + (await A(siteAdmin, { action: 'plan', site_id: 'api', plan: 'time', label: 'مدة فقط', price_egp: 30, days: 7 })).j.ok);
+await A(provider, { site_id: 'api', id: 'vf', name: 'فودافون', wallet_number: '01011112222', email_domains: 'vodafone.com.eg' });
+const buy = async (plan, ref, txn) => {
+  const r = await fetch0('https://x/o', { key: nq.api_key, body: { customer_ref: ref, plan } });
+  await wh2('vodafone.com.eg', r.amount, txn); return r;
+};
+const fetch0 = (u, { key, body }) => orders({ request: new Request(u, { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) }), env, waitUntil: () => {} }).then(r => r.json());
+const wh2 = (d, amount, txn) => webhook({ request: new Request('http://x/w', { method: 'POST', headers: { 'x-webhook-secret': 'sec-setup-key' }, body: JSON.stringify({ channel: 'email', dkim: true, from_domain: d, sender: d, message: `تم استلام مبلغ ${amount} جنيه من 01011110000 رقم العملية: ${txn}` }) }), env, waitUntil: () => {} }).then(r => r.json());
+const subOf = async ref => fs.get('subscriptions/api__' + await sha256(ref));
+await buy('pack500', 'u1', 'Q0000001');
+let sb = await subOf('u1'); P('48 pack gives credits, no expiry', `credits:${sb.credits} ends:${sb.ends_at} until:${sb.credits_until}`);
+await buy('pack500', 'u1', 'Q0000002');
+P('49 second pack adds up', (await subOf('u1')).credits);
+const cb2 = JSON.parse(fs.callbacks.filter(c => c.u === 'https://api.example/cb').pop().b);
+P('50 callback has quota info', `plan_requests:${cb2.plan_requests} plan_days:${cb2.plan_days} credits:${cb2.credits} ends_at:${cb2.ends_at} label:${cb2.plan_label}`);
+await buy('mixed', 'u2', 'Q0000003');
+sb = await subOf('u2'); P('51 mixed: days + credits', `credits:${sb.credits} ends>now:${sb.ends_at > Date.now()} until==ends:${sb.credits_until === sb.ends_at}`);
+await buy('time', 'u3', 'Q0000004');
+sb = await subOf('u3'); P('52 days only: no credits', `credits:${sb.credits} ends>now:${sb.ends_at > Date.now()}`);
+
+const use = (ref, body = {}, key = nq.api_key) => usage({ request: new Request('http://x/u', { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ customer_ref: ref, ...body }) }), env }).then(async r => ({ s: r.status, ...(await r.json()) }));
+P('53 usage no key', (await use('u1', {}, 'bad')).s);
+P('54 use 1', JSON.stringify(await use('u1')));
+P('55 use 300', JSON.stringify(await use('u1', { count: 300 })));
+P('56 request_id dedupe', JSON.stringify(await use('u1', { count: 5, request_id: 'r1' })) + ' / ' + JSON.stringify(await use('u1', { count: 5, request_id: 'r1' })));
+P('57 too many', JSON.stringify(await use('u1', { count: 800 })));
+const par = await Promise.all(Array.from({ length: 10 }, () => use('u2', { count: 15 })));
+P('58 10 parallel x15 of 100', 'ok:' + par.filter(r => r.ok).length + ' final credits:' + (await subOf('u2')).credits);
+P('59 no subscription', (await use('nobody')).error);
+fs.docs.get('subscriptions/api__' + await sha256('u2')).data.credits_until = Date.now() - 1000;
+P('60 credits expired', JSON.stringify(await use('u2')));
+P('61 days-only has no credits', (await use('u3')).error);
+const stt = await status2({ request: new Request('http://x/s?id=' + (await buy('pack500', 'u4', 'Q0000005')).order_id, { headers: { 'x-api-key': nq.api_key } }), env }).then(r => r.json());
+P('62 status shows credits', JSON.stringify(stt));

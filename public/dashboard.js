@@ -9,8 +9,14 @@ const money = c => ((c || 0) / 100).toFixed(2), tm = ms => ms ? new Date(ms).toL
 const H = { 'content-type': 'application/json', 'x-pay-hub': '1' };
 const api = async (path, body) => { const r = await fetch(path, { method: 'POST', headers: H, body: JSON.stringify(body) }); return r.json().catch(() => ({ error: 'bad_response' })); };
 const errs = { bad_credentials: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 15 دقيقة', bad_setup_key: 'مفتاح التأسيس غلط', weak_password: 'كلمة السر لازم 10 حروف على الأقل', already_setup: 'كلمة السر اتعملت قبل كده',
-  bad_wallet: 'رقم المحفظة غلط', bad_domain: 'دومين الإيميل غلط (مثال: vodafone.com.eg)', bad_request: 'بيانات ناقصة أو غلط', bad_id: 'المعرّف إنجليزي صغير وأرقام وشرطة بس', exists: 'المعرّف مستخدم قبل كده', unknown_project: 'المشروع مش موجود' };
+  bad_wallet: 'رقم المحفظة غلط', bad_domain: 'دومين الإيميل غلط (مثال: vodafone.com.eg)', bad_request: 'بيانات ناقصة أو غلط', bad_id: 'المعرّف إنجليزي صغير وأرقام وشرطة بس', exists: 'المعرّف مستخدم قبل كده', unknown_project: 'المشروع مش موجود',
+  bad_callback_url: 'رابط الاستقبال لازم يبدأ بـ https://', bad_plan_key: 'اسم الباقة غير صالح', bad_price: 'السعر لازم رقم أكبر من صفر', bad_limits: 'حدد أيام أو عدد طلبات (واحد منهم على الأقل أكبر من صفر)' };
 const er = r => errs[r.error] || ('خطأ: ' + (r.error || 'فشل'));
+
+const rnd = () => Math.random().toString(36).slice(2, 6);
+const slugOf = (txt, pre) => { const x = String(txt || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); return x.length >= 2 ? x : pre + '-' + rnd(); };
+const planBody = (name, price, days, reqs) => ({ plan: slugOf(name, 'plan').slice(0, 30) || 'plan-' + rnd(), label: String(name || '').trim(), price_egp: Number(price), days: Number(days || 0), requests: Number(reqs || 0) });
+const planText = p => [p.days ? p.days + ' يوم' : '', p.requests ? p.requests + ' طلب' : ''].filter(Boolean).join(' + ') || '-';
 
 // ---------- الدخول ----------
 async function enter(token) {
@@ -40,8 +46,9 @@ const keysShow = (box, r, title) => { box.replaceChildren(); if (!r.ok) { box.te
 // ---------- مشروع جديد ----------
 $('newbtn').onclick = () => { $('newForm').hidden = !$('newForm').hidden; };
 $('ncreate').onclick = async () => {
-  const id = $('nid').value.trim();
-  const r = await api('/api/admin/site', { id, name: $('nname').value || id, callback_url: $('ncb').value.trim(), plan: $('npl').value.trim(), price_egp: Number($('npr').value), days: Number($('ndy').value) });
+  const name = $('nname').value.trim();
+  const id = slugOf($('nid').value || name, 'proj');
+  const r = await api('/api/admin/site', { id, name: name || id, callback_url: $('ncb').value.trim(), ...planBody($('npl').value, $('npr').value, $('ndy').value, $('nrq').value) });
   keysShow($('nres'), r, 'اتعمل المشروع. احفظ القيم دي دلوقتي (مش هتظهر تاني)، وأضف له محفظة من تحت:');
   if (r.ok) { cur = id; }
 };
@@ -71,7 +78,7 @@ function selectProject(id, soft) {
     }));
     scoped.push(onSnapshot(query(collection(db, 'plans'), where('site_id', '==', id)), snap => {
       const box = $('plans'); box.replaceChildren();
-      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'r pl'); r.append(el('b', p.plan), el('span', `${money(p.price_cents)} جنيه · ${p.days} يوم`, 'mut'));
+      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'r pl'); r.append(el('span', p.label || p.plan), el('span', `${money(p.price_cents)} جنيه · ${planText(p)}`, 'mut'));
         const b = el('button', 'حذف'); b.onclick = async () => { if (confirm('حذف الباقة؟')) await api('/api/admin/site', { action: 'plan_remove', site_id: id, plan: p.plan }); }; r.append(b); box.append(r); });
       if (!snap.size) box.textContent = 'مفيش باقات.';
     }));
@@ -113,8 +120,8 @@ $('wadd').onclick = async () => {
   $('wres').textContent = r.ok ? 'اتضافت' : er(r); if (r.ok) $('wname').value = $('wnum').value = $('wdom').value = $('wsnd').value = '';
 };
 $('pladd').onclick = async () => {
-  const r = await api('/api/admin/site', { action: 'plan', site_id: cur, plan: $('plname').value.trim(), price_egp: Number($('plpr').value), days: Number($('pldy').value) });
-  $('plres').textContent = r.ok ? 'اتضافت' : er(r); if (r.ok) $('plname').value = $('plpr').value = $('pldy').value = '';
+  const r = await api('/api/admin/site', { action: 'plan', site_id: cur, ...planBody($('plname').value, $('plpr').value, $('pldy').value, $('plrq').value) });
+  $('plres').textContent = r.ok ? 'اتضافت' : er(r); if (r.ok) $('plname').value = $('plpr').value = $('pldy').value = $('plrq').value = '';
 };
 $('msend').onclick = async () => { const r = await api('/api/admin/message', { site_id: cur, text: $('mtext').value }); $('mres').textContent = r.ok ? 'اتبعتت' : 'فشل'; if (r.ok) $('mtext').value = ''; };
 

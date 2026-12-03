@@ -6,10 +6,12 @@ export async function notifySite(env, order) {
   const site = await dbGet(env, 'sites/' + order.site_id);
   if (!site?.callback_url) return null;
   const sub = await dbGet(env, 'subscriptions/' + order.site_id + '__' + await sha256(order.customer_ref));
+  const plan = await dbGet(env, 'plans/' + order.site_id + '__' + order.plan);
   const body = JSON.stringify({
     event: 'payment.confirmed', order_id: order.id, customer_ref: order.customer_ref, plan: order.plan,
     amount: (order.amount_cents / 100).toFixed(2), currency: 'EGP', payer: order.payer || null, provider: order.provider || null,
-    txn_id: order.txn_id || null, paid_at: order.paid_at || null, ends_at: sub?.ends_at ?? null, ts: Date.now(),
+    txn_id: order.txn_id || null, paid_at: order.paid_at || null, ends_at: sub?.ends_at || null,
+    plan_label: plan?.label || order.plan, plan_days: plan?.days || 0, plan_requests: plan?.requests || 0, credits: sub?.credits || 0, ts: Date.now(),
   });
   let ok = false;
   try {
@@ -35,8 +37,12 @@ export async function activate({ env, waitUntil, order, now, txn_id }) {
   const plan = await dbGet(env, 'plans/' + order.site_id + '__' + order.plan);
   const subId = order.site_id + '__' + await sha256(order.customer_ref);
   const sub = await dbGet(env, 'subscriptions/' + subId);
-  const ends_at = Math.max(now, sub?.ends_at || 0) + plan.days * 86400000;
-  await dbSet(env, 'subscriptions/' + subId, { site_id: order.site_id, customer_ref: order.customer_ref, plan: order.plan, ends_at });
+  const days = plan.days || 0, reqs = plan.requests || 0;
+  let ends_at = sub?.ends_at || 0;
+  if (days > 0) ends_at = Math.max(now, ends_at) + days * 86400000;   // باقة بمدة: نمدّد الاشتراك
+  const credits = (sub?.credits || 0) + reqs;                        // باقة بعدد طلبات: نزوّد الرصيد
+  const credits_until = reqs > 0 && days > 0 ? ends_at : (sub?.credits_until || 0); // رصيد بمدة بينتهي مع الاشتراك
+  await dbSet(env, 'subscriptions/' + subId, { site_id: order.site_id, customer_ref: order.customer_ref, plan: order.plan, ends_at, credits, credits_until });
   await dbUpdate(env, 'orders/' + order.id, { activated: true }, null);
   await bumpStats(env, order.site_id, order.amount_cents, order.paid_at || now);
   const ok = await notifySite(env, { ...order, txn_id: order.txn_id || txn_id });

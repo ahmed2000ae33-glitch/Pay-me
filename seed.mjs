@@ -9,5 +9,5 @@ const env = { FIREBASE_SA: process.env.FIREBASE_SA, FIREBASE_PROJECT_ID: process
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const apiKey = hex(24), cbSecret = hex(24);
 await dbSet(env, 'sites/' + id, { name, api_key_hash: await sha256(apiKey), callback_url, callback_secret: cbSecret });
-await dbSet(env, 'plans/' + id + '__' + plan, { site_id: id, plan, price_cents: Math.round(Number(price) * 100), days: Number(days) });
+await dbSet(env, 'plans/' + id + '__' + plan, { site_id: id, plan, label: plan, price_cents: Math.round(Number(price) * 100), days: Number(days), requests: 0 });
 console.log('تم. احفظ القيم دي (مش هتظهر تاني):\nAPI_KEY        =', apiKey, '\nCALLBACK_SECRET =', cbSecret);

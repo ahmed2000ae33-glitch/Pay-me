@@ -16,9 +16,10 @@
 
 <div id="newForm" class="card" hidden style="margin-top:14px"><h2>مشروع جديد</h2>
 <div class="mut">المشروع = موقعك اللي هيقبل الدفع. بعد ما تنشئه تضيف له محافظه وباقاته.</div>
-<input id="nname" placeholder="الاسم (مثلاً: متجر الملابس)"> <input id="nid" placeholder="معرّف بالإنجليزي: shop" size="14"><br>
+<input id="nname" placeholder="الاسم (مثلاً: متجر الملابس)"> <input id="nid" placeholder="معرّف إنجليزي (اختياري): shop" size="18"><br>
 <input id="ncb" placeholder="https://موقعك/api/pay-callback (رابط استقبال التأكيد)" style="width:100%"><br>
-<span class="mut">أول باقة:</span> <input id="npl" placeholder="monthly" size="9"> <input id="npr" placeholder="السعر جنيه" size="9"> <input id="ndy" placeholder="أيام" size="5"> <button id="ncreate" class="primary">إنشاء</button>
+<div class="mut" style="margin-top:6px">أول باقة (اكتب اسمها بأي لغة. حدد أيام أو عدد طلبات أو الاتنين، و0 يعني "بدون"):</div>
+<input id="npl" placeholder="اسم الباقة: مبتدئ"> <input id="npr" placeholder="السعر جنيه" size="9"> <input id="ndy" placeholder="أيام (0 = بدون مدة)" size="16"> <input id="nrq" placeholder="طلبات (0 = بدون حد)" size="16"> <button id="ncreate" class="primary">إنشاء</button>
 <div id="nres" class="mut"></div></div>
 
 <div id="empty" class="card mut" hidden style="margin-top:14px">مفيش مشاريع لسه. اضغط "+ مشروع جديد" وابدأ.</div>
@@ -42,8 +43,8 @@
 <input id="wdom" placeholder="دومين إيميل الشركة: vodafone.com.eg" style="width:100%"><br>
 <input id="wsnd" placeholder="أسماء مرسلي SMS (اختياري)"> <button id="wadd" class="primary">إضافة</button><div id="wres" class="mut"></div></div>
 <div class="card"><h2>الباقات</h2><div id="plans" class="mut">...</div>
-<div class="mut" style="margin-top:10px">إضافة باقة:</div>
-<input id="plname" placeholder="yearly" size="9"> <input id="plpr" placeholder="السعر جنيه" size="9"> <input id="pldy" placeholder="أيام" size="5"> <button id="pladd" class="primary">إضافة</button><div id="plres" class="mut"></div></div></div>
+<div class="mut" style="margin-top:10px">إضافة باقة (أيام أو طلبات أو الاتنين، و0 يعني "بدون"):</div>
+<input id="plname" placeholder="اسم الباقة: سنوي"> <input id="plpr" placeholder="السعر جنيه" size="9"><br><input id="pldy" placeholder="أيام (0 = بدون مدة)" size="16"> <input id="plrq" placeholder="طلبات (0 = بدون حد)" size="16"> <button id="pladd" class="primary">إضافة</button><div id="plres" class="mut"></div></div></div>
 
 <div class="card"><h2>الفلوس الداخلة والطلبات</h2><div class="mut">لحظي. كل طلب في موقعك مطابَق مع الدفعة الحقيقية: المبلغ، ومن دفع، وعن طريق إيه.</div><div id="orders" class="mut">...</div></div>
 
