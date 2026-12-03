@@ -163,3 +163,11 @@ P('60 credits expired', JSON.stringify(await use('u2')));
 P('61 days-only has no credits', (await use('u3')).error);
 const stt = await status2({ request: new Request('http://x/s?id=' + (await buy('pack500', 'u4', 'Q0000005')).order_id, { headers: { 'x-api-key': nq.api_key } }), env }).then(r => r.json());
 P('62 status shows credits', JSON.stringify(stt));
+
+// ===== إعدادات Firebase للويب من Cloudflare =====
+const { onRequestGet: cfgApi } = await import('./functions/api/config.js');
+const cf = async e => (await cfgApi({ env: e })).json();
+P('63 config from env', JSON.stringify(await cf({ FIREBASE_PROJECT_ID: 'my-proj', FIREBASE_API_KEY: 'AIzaX' })));
+P('64 config explicit domain', JSON.stringify(await cf({ FIREBASE_PROJECT_ID: 'my-proj', FIREBASE_API_KEY: 'AIzaX', FIREBASE_AUTH_DOMAIN: 'custom.example' })));
+P('65 config VITE_ names too', JSON.stringify(await cf({ FIREBASE_PROJECT_ID: 'p', VITE_FIREBASE_API_KEY: 'AIzaV', VITE_FIREBASE_AUTH_DOMAIN: 'p.firebaseapp.com' })));
+P('66 config missing', JSON.stringify(await cf({})));

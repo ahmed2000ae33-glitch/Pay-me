@@ -1,8 +1,8 @@
-import { firebaseConfig } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInWithCustomToken, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, query, orderBy, limit, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
+const app = initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId }), auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const money = c => ((c || 0) / 100).toFixed(2), tm = ms => ms ? new Date(ms).toLocaleString('ar-EG') : '-';
@@ -24,7 +24,7 @@ async function enter(token) {
   try { await signInWithCustomToken(auth, token); return true; }
   catch (e) {
     $('login').hidden = false; $('loginBox').hidden = false; $('setupBox').hidden = true;
-    $('err').textContent = 'تعذّر الاتصال بـ Firebase. راجع apiKey و authDomain و projectId في الملف public/firebase-config.js (' + (e.code || 'error') + ')';
+    $('err').textContent = 'تعذّر الاتصال بـ Firebase. راجع المتغيرات FIREBASE_API_KEY و FIREBASE_AUTH_DOMAIN و FIREBASE_PROJECT_ID في Cloudflare (' + (e.code || 'error') + ')';
     return false;
   }
 }
@@ -127,6 +127,7 @@ $('msend').onclick = async () => { const r = await api('/api/admin/message', { s
 
 // ---------- بدء التشغيل ----------
 (async () => {
+  if (!cfg.apiKey || !cfg.projectId) { $('login').hidden = false; $('setupBox').hidden = true; $('loginBox').hidden = true; $('err').textContent = 'ناقص في Cloudflare: ' + [!cfg.apiKey && 'FIREBASE_API_KEY', !cfg.projectId && 'FIREBASE_PROJECT_ID'].filter(Boolean).join(' و ') + '. أضفه واعمل Redeploy.'; return; }
   const st = await fetch('/api/auth/status').then(r => r.json()).catch(() => ({}));
   if (!st.loggedIn) { await signOut(auth).catch(() => {}); $('login').hidden = false; $('setupBox').hidden = !!st.initialized; $('loginBox').hidden = !st.initialized; }
   else if (!await enter()) { $('login').hidden = false; $('loginBox').hidden = false; }

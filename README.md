@@ -6,7 +6,7 @@
 1. console.firebase.google.com ← Create project (من غير Analytics).
 2. Build ← **Firestore Database** ← Create database (Production mode).
 3. Build ← **Authentication** ← اضغط **Get started** (من غير ما تفعّل أي طريقة دخول. مش محتاج Google).
-4. Project settings ← Your apps ← Web: انسخ `apiKey` و`authDomain` و`projectId` والصقهم في `public/firebase-config.js` (مكان النصوص العربي بين علامات التنصيص).
+4. Project settings ← Your apps ← Web: انسخ `apiKey` و`authDomain` (هتحطهم في متغيرات Cloudflare تحت، مفيش ملف تعدّله).
 5. Project settings ← **Service accounts** ← Generate new private key (ملف JSON: سر، مايترفعش على GitHub).
 6. Firestore ← **Rules**: الصق محتوى `firestore.rules` واضغط **Publish**. (مفيش UID تحطه: الدخول بكلمة سر.)
 
@@ -18,7 +18,9 @@
 
 | الاسم | النوع | القيمة |
 |---|---|---|
-| `FIREBASE_PROJECT_ID` | نص | معرّف مشروع Firebase |
+| `FIREBASE_PROJECT_ID` | نص | معرّف مشروع Firebase (`projectId`) |
+| `FIREBASE_API_KEY` | نص | `apiKey` بتاع الويب (يبدأ بـ AIza) |
+| `FIREBASE_AUTH_DOMAIN` | نص (اختياري) | `authDomain`. لو سبته فاضي بيتحط `projectId.firebaseapp.com` تلقائياً |
 | `WEBHOOK_SECRET` | **Secret** | نص عشوائي طويل (`openssl rand -hex 32`) |
 | `FIREBASE_SA` | **Secret** | محتوى ملف JSON بتاع الـ Service Account كامل |
 
