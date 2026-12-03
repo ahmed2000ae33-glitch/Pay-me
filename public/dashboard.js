@@ -15,7 +15,12 @@ const er = r => errs[r.error] || ('خطأ: ' + (r.error || 'فشل'));
 // ---------- الدخول ----------
 async function enter(token) {
   if (!token) { const r = await fetch('/api/auth/token', { headers: { 'x-pay-hub': '1' } }); if (!r.ok) return false; token = (await r.json()).token; }
-  await signInWithCustomToken(auth, token); return true;
+  try { await signInWithCustomToken(auth, token); return true; }
+  catch (e) {
+    $('login').hidden = false; $('loginBox').hidden = false; $('setupBox').hidden = true;
+    $('err').textContent = 'تعذّر الاتصال بـ Firebase. راجع apiKey و authDomain و projectId في الملف public/firebase-config.js (' + (e.code || 'error') + ')';
+    return false;
+  }
 }
 $('go').onclick = async () => { $('err').textContent = ''; const r = await api('/api/auth/login', { password: $('lp').value }); if (r.ok) { $('lp').value = ''; await enter(r.token); } else $('err').textContent = er(r); };
 $('dosetup').onclick = async () => {
@@ -59,33 +64,32 @@ function selectProject(id, soft) {
     shown = id; stop(scoped); $('keybox').replaceChildren(); $('nres').replaceChildren();
     scoped.push(onSnapshot(query(collection(db, 'providers'), where('site_id', '==', id)), snap => {
       const box = $('providers'); box.replaceChildren();
-      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'row');
-        r.append(el('b', p.name || p.key), el('span', p.wallet_number, 'mut'), el('span', p.email_domains || 'بدون دومين إيميل', 'mut'));
+      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'r w');
+        r.append(el('b', p.name || p.key), el('span', p.wallet_number, 'ltr'), el('span', p.email_domains || 'بدون دومين إيميل', 'mut ltr'));
         const b = el('button', 'حذف'); b.onclick = async () => { if (confirm('حذف المحفظة دي؟')) await api('/api/admin/provider', { site_id: id, id: p.key, remove: true }); }; r.append(b); box.append(r); });
       if (!snap.size) { box.textContent = 'مفيش محافظ في المشروع ده. من غير محفظة مش هينفع تنشئ طلبات دفع.'; box.className = 'warn'; } else box.className = 'mut';
     }));
     scoped.push(onSnapshot(query(collection(db, 'plans'), where('site_id', '==', id)), snap => {
       const box = $('plans'); box.replaceChildren();
-      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'row'); r.append(el('b', p.plan), el('span', `${money(p.price_cents)} جنيه · ${p.days} يوم`, 'mut'));
+      snap.forEach(d => { const p = d.data(); const r = el('div', null, 'r pl'); r.append(el('b', p.plan), el('span', `${money(p.price_cents)} جنيه · ${p.days} يوم`, 'mut'));
         const b = el('button', 'حذف'); b.onclick = async () => { if (confirm('حذف الباقة؟')) await api('/api/admin/site', { action: 'plan_remove', site_id: id, plan: p.plan }); }; r.append(b); box.append(r); });
       if (!snap.size) box.textContent = 'مفيش باقات.';
     }));
     scoped.push(onSnapshot(query(collection(db, 'orders'), where('site_id', '==', id), limit(100)), snap => {
       const box = $('orders'); box.replaceChildren(); const now = Date.now();
       const rows = []; snap.forEach(d => rows.push({ id: d.id, ...d.data() })); rows.sort((a, b) => b.created_at - a.created_at);
+      if (rows.length) { const hd = el('div', null, 'r h'); ['العميل · الباقة', 'المبلغ', 'من دفع · عن طريق', 'الحالة', 'الموقع', ''].forEach(t => hd.append(el('span', t))); box.append(hd); }
       rows.forEach(o => {
         const st = o.status === 'pending' && o.expires_at < now ? 'expired' : o.status;
-        const r = el('div', null, 'row');
-        const main = el('div'); main.append(el('b', `${o.customer_ref} · ${o.plan}`), el('div', `${money(o.amount_cents)} جنيه`, 'mut'));
-        const mid = el('div', null, 'mut'); mid.textContent = st === 'paid' ? `من: ${o.payer || 'غير معروف'} · عن طريق: ${o.provider || '-'}` : 'بانتظار الدفع';
-        r.append(main, mid, el('span', st === 'paid' ? 'مدفوع' : st === 'pending' ? 'معلّق' : 'منتهي', st === 'paid' ? 'pill ok' : st === 'pending' ? 'pill warn' : 'pill'), el('span', tm(o.paid_at || o.created_at), 'mut'));
-        if (st === 'paid') {
-          r.append(el('span', o.callback_ok ? 'الموقع اتبلّغ ✓' : 'الموقع ماردّش ✗', o.callback_ok ? 'ok' : 'bad'));
-          if (!o.callback_ok) { const b = el('button', 'إعادة إرسال'); b.onclick = async () => { b.disabled = true; const x = await api('/api/admin/resend', { order_id: o.id }); b.textContent = x.ok ? 'تم' : 'فشل'; }; r.append(b); }
-        } else if (st === 'pending' || st === 'expired') {
-          const b = el('button', 'تأكيد يدوي'); b.onclick = async () => { if (confirm('أكدت إن الفلوس وصلت فعلاً؟')) { b.disabled = true; const x = await api('/api/admin/approve', { order_id: o.id }); b.textContent = x.ok ? 'تم' : 'فشل'; } }; r.append(b);
-        }
-        box.append(r);
+        const r = el('div', null, 'r');
+        const c1 = el('span'); c1.append(el('b', o.customer_ref), document.createTextNode(' · ' + o.plan), el('div', tm(o.paid_at || o.created_at), 'mut'));
+        const c3 = el('span'); if (st === 'paid') { c3.append(el('span', o.payer || 'غير معروف', 'ltr'), el('div', o.provider || '-', 'mut')); } else c3.append(el('span', st === 'pending' ? 'بانتظار الدفع' : '-', 'mut'));
+        const c4 = el('span'); c4.append(el('span', st === 'paid' ? 'مدفوع' : st === 'pending' ? 'معلّق' : 'منتهي', st === 'paid' ? 'pill ok' : st === 'pending' ? 'pill warn' : 'pill'));
+        const c5 = el('span', st === 'paid' ? (o.callback_ok ? 'اتبلّغ ✓' : 'ماردّش ✗') : '-', st === 'paid' ? (o.callback_ok ? 'ok' : 'bad') : 'mut');
+        const c6 = el('span');
+        if (st === 'paid' && !o.callback_ok) { const b = el('button', 'إعادة إرسال'); b.onclick = async () => { b.disabled = true; const x = await api('/api/admin/resend', { order_id: o.id }); b.textContent = x.ok ? 'تم' : 'فشل'; }; c6.append(b); }
+        else if (st === 'pending' || st === 'expired') { const b = el('button', 'تأكيد يدوي'); b.onclick = async () => { if (confirm('أكدت إن الفلوس وصلت فعلاً؟')) { b.disabled = true; const x = await api('/api/admin/approve', { order_id: o.id }); b.textContent = x.ok ? 'تم' : 'فشل'; } }; c6.append(b); }
+        r.append(c1, el('b', money(o.amount_cents)), c3, c4, c5, c6); box.append(r);
       });
       if (!rows.length) box.textContent = 'مفيش طلبات لسه.';
     }));

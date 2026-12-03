@@ -1,7 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap');
 :root{--bg:#F4F6F3;--card:#fff;--bd:#E3E8E2;--fg:#15231F;--mut:#5B6B66;--ac:#0B6B5D;--on:#fff;--okb:#E3F2EE;--okf:#0B6B5D;--wb:#FFF1DC;--wf:#8A4B00;--bb:#FDECEA;--bf:#A12A1C;--xb:#EEF0EE;--xf:#4A5753}
-@media(prefers-color-scheme:dark){:root{--bg:#0F1613;--card:#17201C;--bd:#27332E;--fg:#E8EFEC;--mut:#9DB0A9;--ac:#2BB59C;--on:#052019;--okb:#143A32;--okf:#6FE0C9;--wb:#3A2B10;--wf:#F5C26B;--bb:#3D1B17;--bf:#FF9C8F;--xb:#222B28;--xf:#B6C4BE}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;line-height:1.5}
+*{box-sizing:border-box}:root{color-scheme:light}body{margin:0;background:var(--bg);color:var(--fg);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;line-height:1.5}
 .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:18px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:20px;font-weight:600}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px 20px}
@@ -28,3 +27,7 @@ button.primary{background:var(--ac);color:var(--on);border-color:var(--ac);font-
 .wait i{width:10px;height:10px;border-radius:50%;background:currentColor;animation:pu 1.4s infinite}.wait.done i{animation:none}.wait.bad{background:var(--bb);color:var(--bf)}
 @keyframes pu{0%,100%{opacity:.35}50%{opacity:1}}
 [hidden]{display:none!important}
+.r{display:grid;grid-template-columns:1.6fr .8fr 1.3fr .8fr 1.2fr 1fr;gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--bd);font-size:14px}
+.r.h{color:var(--mut);font-size:12px;border-top:0;padding:0 0 6px}.r.w{grid-template-columns:1fr 1.2fr 1.4fr auto}.r.pl{grid-template-columns:1fr 1fr 1fr auto}
+.ltr{direction:ltr;text-align:right;display:inline-block}
+@media(max-width:820px){.r{grid-template-columns:1fr 1fr}.r.h{display:none}.r.w,.r.pl{grid-template-columns:1fr 1fr}}
