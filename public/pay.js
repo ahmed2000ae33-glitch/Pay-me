@@ -3,7 +3,7 @@ const $ = x => document.getElementById(x); let exp = 0, done = false, shown = fa
 function showMethods(ms) {
   if (shown || !ms || !ms.length) return; shown = true;
   ms.forEach(m => {
-    const r = document.createElement('div'); r.className = 'row';
+    const r = document.createElement('div'); r.className = 'm';
     const l = document.createElement('div');
     if (m.name) { const n = document.createElement('div'); n.className = 'mut'; n.textContent = m.name; l.append(n); }
     const w = document.createElement('div'); w.className = 'num'; w.textContent = m.wallet; l.append(w);
@@ -12,16 +12,17 @@ function showMethods(ms) {
     r.append(l, b); $('methods').append(r);
   });
 }
+const setSt = (txt, cls) => { $('st').textContent = txt; $('wait').className = 'wait ' + (cls || ''); };
 async function tick() {
   if (done) return;
   try {
     const r = await fetch('/api/checkout?id=' + encodeURIComponent(id));
-    if (!r.ok) { $('st').textContent = 'طلب غير موجود'; $('st').className = 'bad'; done = true; return; }
+    if (!r.ok) { setSt('طلب غير موجود', 'bad'); done = true; return; }
     const d = await r.json(); exp = d.expires_at;
-    $('amt').textContent = d.amount + ' EGP'; showMethods(d.methods);
-    if (d.status === 'paid') { done = true; $('st').textContent = 'تم الدفع بنجاح'; $('st').className = 'ok';
+    $('amt').textContent = d.amount + ' EGP'; $('pj').textContent = d.project || ''; $('plan').textContent = d.plan ? 'الباقة: ' + d.plan : ''; showMethods(d.methods);
+    if (d.status === 'paid') { done = true; setSt('تم الدفع بنجاح', 'done');
       if (d.return_url && /^https:\/\//.test(d.return_url)) setTimeout(() => location.href = d.return_url, 2000); return; }
-    if (d.status === 'expired') { done = true; $('st').textContent = 'انتهت المهلة، ابدأ طلب جديد'; $('st').className = 'bad'; return; }
+    if (d.status === 'expired') { done = true; setSt('انتهت المهلة، ابدأ طلب جديد', 'bad'); return; }
   } catch (e) {}
   setTimeout(tick, 2000);
 }

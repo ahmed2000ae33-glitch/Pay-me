@@ -78,7 +78,7 @@ function selectProject(id, soft) {
         const r = el('div', null, 'row');
         const main = el('div'); main.append(el('b', `${o.customer_ref} · ${o.plan}`), el('div', `${money(o.amount_cents)} جنيه`, 'mut'));
         const mid = el('div', null, 'mut'); mid.textContent = st === 'paid' ? `من: ${o.payer || 'غير معروف'} · عن طريق: ${o.provider || '-'}` : 'بانتظار الدفع';
-        r.append(main, mid, el('span', st === 'paid' ? 'مدفوع' : st === 'pending' ? 'معلّق' : 'منتهي', st === 'paid' ? 'ok' : st === 'pending' ? 'warn' : 'bad'), el('span', tm(o.paid_at || o.created_at), 'mut'));
+        r.append(main, mid, el('span', st === 'paid' ? 'مدفوع' : st === 'pending' ? 'معلّق' : 'منتهي', st === 'paid' ? 'pill ok' : st === 'pending' ? 'pill warn' : 'pill'), el('span', tm(o.paid_at || o.created_at), 'mut'));
         if (st === 'paid') {
           r.append(el('span', o.callback_ok ? 'الموقع اتبلّغ ✓' : 'الموقع ماردّش ✗', o.callback_ok ? 'ok' : 'bad'));
           if (!o.callback_ok) { const b = el('button', 'إعادة إرسال'); b.onclick = async () => { b.disabled = true; const x = await api('/api/admin/resend', { order_id: o.id }); b.textContent = x.ok ? 'تم' : 'فشل'; }; r.append(b); }

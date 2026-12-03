@@ -1,59 +1,56 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>لوحة التحكم</title>
-<style>
-:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--card:#f4f4f2;--ok:#1a7f4b;--bad:#b3261e;--warn:#9a6700}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#f2f2f2;--mut:#aaa;--card:#232323;--ok:#4cc38a;--bad:#ff8a80;--warn:#f0b429}}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:820px;margin-inline:auto}
-.card{background:var(--card);border-radius:12px;padding:14px;margin-top:12px}.mut{color:var(--mut);font-size:13px}
-input,select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);margin:3px 0;max-width:100%}
-button{cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--mut)}
-.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}h2{font-size:17px;margin:0 0 6px}h1{font-size:20px;margin:0}
-pre{white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left}.big{font-size:22px;font-weight:500}.grid{display:flex;gap:18px;flex-wrap:wrap}
-</style></head><body>
-<h1>لوحة التحكم</h1>
-<div id="login" class="card" hidden>
+<link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
+<div class="brand">بوابة الدفع</div>
+
+<div id="login" class="card" hidden style="max-width:460px;margin:40px auto 0">
 <div id="setupBox" hidden><h2>أول تشغيل: اعمل كلمة سر</h2>
 <div class="mut">كلمة السر 10 حروف على الأقل (الأفضل جملة طويلة). مفتاح التأسيس هو قيمة <b>WEBHOOK_SECRET</b> اللي حطيتها في Cloudflare.</div>
 <input id="sp1" type="password" placeholder="كلمة السر الجديدة" autocomplete="new-password"> <input id="sp2" type="password" placeholder="أعد كتابتها" autocomplete="new-password"><br>
-<input id="skey" type="password" placeholder="مفتاح التأسيس (WEBHOOK_SECRET)" style="width:90%"><br><button id="dosetup">إنشاء ودخول</button></div>
-<div id="loginBox" hidden><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"> <button id="go">دخول</button></div>
+<input id="skey" type="password" placeholder="مفتاح التأسيس (WEBHOOK_SECRET)" style="width:100%"><br><button id="dosetup" class="primary">إنشاء ودخول</button></div>
+<div id="loginBox" hidden><h2>دخول</h2><input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password"> <button id="go" class="primary">دخول</button></div>
 <div id="err" class="bad mut"></div></div>
 
 <div id="app" hidden>
-<div class="card row" style="margin-top:12px"><div><b>المشروع:</b> <select id="proj"></select> <button id="newbtn">+ مشروع جديد</button></div><button id="out">خروج</button></div>
+<div class="top"><div><span class="mut">المشروع</span> <select id="proj" style="font-weight:600;font-size:15px"></select> <button id="newbtn" class="primary">+ مشروع جديد</button></div><button id="out">خروج</button></div>
 
-<div id="newForm" class="card" hidden><h2>مشروع جديد</h2>
+<div id="newForm" class="card" hidden style="margin-top:14px"><h2>مشروع جديد</h2>
 <div class="mut">المشروع = موقعك اللي هيقبل الدفع. بعد ما تنشئه تضيف له محافظه وباقاته.</div>
 <input id="nname" placeholder="الاسم (مثلاً: متجر الملابس)"> <input id="nid" placeholder="معرّف بالإنجليزي: shop" size="14"><br>
-<input id="ncb" placeholder="https://موقعك/api/pay-callback (رابط استقبال التأكيد)" style="width:95%"><br>
-<span class="mut">أول باقة:</span> <input id="npl" placeholder="monthly" size="9"> <input id="npr" placeholder="السعر جنيه" size="9"> <input id="ndy" placeholder="أيام" size="5"> <button id="ncreate">إنشاء</button>
+<input id="ncb" placeholder="https://موقعك/api/pay-callback (رابط استقبال التأكيد)" style="width:100%"><br>
+<span class="mut">أول باقة:</span> <input id="npl" placeholder="monthly" size="9"> <input id="npr" placeholder="السعر جنيه" size="9"> <input id="ndy" placeholder="أيام" size="5"> <button id="ncreate" class="primary">إنشاء</button>
 <div id="nres" class="mut"></div></div>
 
-<div id="empty" class="card mut" hidden>مفيش مشاريع لسه. اضغط "+ مشروع جديد" وابدأ.</div>
+<div id="empty" class="card mut" hidden style="margin-top:14px">مفيش مشاريع لسه. اضغط "+ مشروع جديد" وابدأ.</div>
 
-<div id="area" hidden>
-<div class="card"><h2>ملخص المشروع</h2>
-<div class="grid"><div><div class="mut">إجمالي اللي دخل</div><div class="big" id="stTotal">0</div></div><div><div class="mut">الشهر ده</div><div class="big" id="stMonth">0</div></div><div><div class="mut">عدد الدفعات</div><div class="big" id="stCount">0</div></div><div><div class="mut">آخر دفعة</div><div id="stLast">-</div></div></div>
-<div class="mut" style="margin-top:10px">رابط استقبال التأكيد في موقعك:</div>
-<input id="cbin" style="width:80%" placeholder="https://..."> <button id="cbsave">حفظ</button>
-<div style="margin-top:8px"><button id="rotate">مفتاح API جديد</button> <button id="delproj" class="bad">حذف المشروع</button></div>
+<div id="area" hidden style="display:flex;flex-direction:column;gap:14px;margin-top:14px">
+<div class="kpis">
+<div class="card"><div class="mut">إجمالي اللي دخل</div><div class="big" id="stTotal" style="color:var(--ac)">0</div></div>
+<div class="card"><div class="mut">الشهر ده</div><div class="big" id="stMonth">0</div></div>
+<div class="card"><div class="mut">عدد الدفعات</div><div class="big" id="stCount">0</div></div>
+<div class="card"><div class="mut">آخر دفعة</div><div style="font-size:16px;font-weight:500;margin-top:10px" id="stLast">-</div></div></div>
+
+<div class="card"><h2>ربط الموقع</h2><div class="mut">رابط استقبال التأكيد في موقعك:</div>
+<input id="cbin" style="width:min(520px,100%)" placeholder="https://..."> <button id="cbsave">حفظ</button>
+<div><button id="rotate">مفتاح API جديد</button> <button id="delproj" class="bad">حذف المشروع</button></div>
 <div id="keybox" class="mut"></div></div>
 
+<div class="two">
 <div class="card"><h2>محافظ وحسابات المشروع</h2><div id="providers" class="mut">...</div>
-<div class="mut" style="margin-top:8px">إضافة محفظة أو حساب:</div>
+<div class="mut" style="margin-top:10px">إضافة محفظة أو حساب:</div>
 <input id="wname" placeholder="الاسم: فودافون كاش"> <input id="wnum" placeholder="الرقم أو عنوان إنستا باي"><br>
-<input id="wdom" placeholder="دومين إيميل الشركة: vodafone.com.eg" style="width:95%"><br>
-<input id="wsnd" placeholder="أسماء مرسلي SMS (اختياري)"> <button id="wadd">إضافة</button><div id="wres" class="mut"></div></div>
-
+<input id="wdom" placeholder="دومين إيميل الشركة: vodafone.com.eg" style="width:100%"><br>
+<input id="wsnd" placeholder="أسماء مرسلي SMS (اختياري)"> <button id="wadd" class="primary">إضافة</button><div id="wres" class="mut"></div></div>
 <div class="card"><h2>الباقات</h2><div id="plans" class="mut">...</div>
-<input id="plname" placeholder="الباقة: yearly" size="10"> <input id="plpr" placeholder="السعر جنيه" size="9"> <input id="pldy" placeholder="أيام" size="5"> <button id="pladd">إضافة باقة</button><div id="plres" class="mut"></div></div>
+<div class="mut" style="margin-top:10px">إضافة باقة:</div>
+<input id="plname" placeholder="yearly" size="9"> <input id="plpr" placeholder="السعر جنيه" size="9"> <input id="pldy" placeholder="أيام" size="5"> <button id="pladd" class="primary">إضافة</button><div id="plres" class="mut"></div></div></div>
 
-<div class="card"><h2>الفلوس الداخلة والطلبات (لحظي)</h2><div class="mut">كل صف: الطلب في موقعك مطابَق مع الدفعة الحقيقية (المبلغ، ومن دفع، وعن طريق إيه).</div><div id="orders" class="mut">...</div></div>
+<div class="card"><h2>الفلوس الداخلة والطلبات</h2><div class="mut">لحظي. كل طلب في موقعك مطابَق مع الدفعة الحقيقية: المبلغ، ومن دفع، وعن طريق إيه.</div><div id="orders" class="mut">...</div></div>
 
-<div class="card"><h2>رسالة لموقع المشروع</h2><input id="mtext" placeholder="الرسالة" maxlength="500" style="width:70%"> <button id="msend">إرسال</button><div id="mres" class="mut"></div></div>
+<div class="card"><h2>رسالة لموقع المشروع</h2><input id="mtext" placeholder="الرسالة" maxlength="500" style="width:min(520px,100%)"> <button id="msend" class="primary">إرسال</button><div id="mres" class="mut"></div></div>
 </div>
 
-<div class="card"><h2>فلوس وصلت ومالهاش طلب / مرفوضة / إشعارات فشلت</h2><div id="events" class="mut">...</div></div>
-<div class="card"><h2>تغيير كلمة السر</h2><input id="op" type="password" placeholder="الحالية" autocomplete="current-password"> <input id="np" type="password" placeholder="الجديدة (10+ حروف)" autocomplete="new-password"> <button id="cpw">تغيير</button><div id="cres" class="mut"></div></div>
-</div>
+<div class="card" style="margin-top:14px"><h2>للمراجعة: فلوس وصلت ومالهاش طلب، أو مرفوضة، أو إشعار فشل</h2><div id="events" class="mut">...</div></div>
+<div class="card" style="margin-top:14px"><h2>تغيير كلمة السر</h2><input id="op" type="password" placeholder="الحالية" autocomplete="current-password"> <input id="np" type="password" placeholder="الجديدة (10+ حروف)" autocomplete="new-password"> <button id="cpw">تغيير</button><div id="cres" class="mut"></div></div>
+</div></div>
 <script type="module" src="/dashboard.js"></script></body></html>

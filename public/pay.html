@@ -1,20 +1,11 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الدفع</title>
-<style>
-:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--card:#f4f4f2;--ok:#1a7f4b;--bad:#b3261e}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#f2f2f2;--mut:#aaa;--card:#232323;--ok:#4cc38a;--bad:#ff8a80}}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;justify-content:center;padding:20px}
-main{width:100%;max-width:420px}.card{background:var(--card);border-radius:12px;padding:20px;margin-top:16px}
-.amt{font-size:34px;font-weight:500;direction:ltr;text-align:center}.mut{color:var(--mut);font-size:14px}
-button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:var(--fg);cursor:pointer}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.num{direction:ltr;font-size:18px}
-#st{margin-top:16px;text-align:center}.ok{color:var(--ok)}.bad{color:var(--bad)}
-</style></head><body><main>
-<h2>إتمام الدفع</h2>
-<div class="card"><div class="mut">حوّل المبلغ بالظبط (بالقروش) على أي وسيلة من دول</div><div class="amt" id="amt">--</div>
-<div id="methods"></div>
-<div class="mut" style="margin-top:12px">الوقت المتبقي: <span id="t">--:--</span></div></div>
-<div id="st" class="mut">بنستنى وصول الفلوس...</div>
-<p class="mut">أي مبلغ مختلف مش هيتفعّل تلقائياً. الصفحة بتتحدث لوحدها.</p>
-</main>
-<script src="/pay.js"></script></body></html>
+<link rel="stylesheet" href="/style.css"></head><body><main class="pay">
+<div><div class="mut" id="pj"></div><div style="font-size:22px;font-weight:600">إتمام الدفع</div></div>
+<div class="amtcard"><div style="font-size:13px">المبلغ المطلوب بالظبط (بالقروش)</div><div class="amt" id="amt">--</div><div style="font-size:13px" id="plan"></div></div>
+<div class="mut">حوّل على أي وسيلة من دول:</div>
+<div id="methods" style="display:flex;flex-direction:column;gap:10px"></div>
+<div class="row mut" style="border:0;padding:0"><span>الوقت المتبقي</span><b id="t" dir="ltr" style="font-size:16px;color:var(--fg)">--:--</b></div>
+<div class="wait" id="wait"><i></i><span id="st">بنستنى وصول الفلوس... الصفحة بتتحدث لوحدها</span></div>
+<div class="mut">أي مبلغ مختلف مش هيتفعّل تلقائياً. أول ما الدفع يتأكد هتتحوّل لموقعك.</div>
+</main><script src="/pay.js"></script></body></html>
